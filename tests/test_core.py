@@ -213,3 +213,45 @@ def test_stream_tool_use_password_restored():
     evs += tx.handle("content_block_stop", {"type": "content_block_stop", "index": 1})
     js = "".join(d["delta"]["partial_json"] for e, d in evs if e == "content_block_delta")
     assert json.loads(js) == {"user": "liuck", "password": "Abc#2026xy"}
+
+
+@pytest.mark.parametrize("text,typ,val", [
+    ("文书系统docsrv01.yuanda.local打不开", "HOST", "docsrv01.yuanda.local"),
+    ("VPN网关10.20.3.15也要清", "IP", "10.20.3.15"),
+    ("夜班交接：bj-cbs-app03(10.24.1.3)", "HOST", "bj-cbs-app03"),
+    ("先不动 bill.stg.fanyun-inner.com。", "HOST", "bill.stg.fanyun-inner.com"),
+    ("phone:13962048871,email:lsf1968@163.com,point", "EMAIL", "lsf1968@163.com"),
+    ("redis://:Qw3rty!88@10.20.1.2", "SECRET", "Qw3rty!88"),
+    ("postgres://svc_orders:Hx9!tz@db.int.x.com", "ACCOUNT", "svc_orders"),
+    ("镜像仓库用 deploy_bot 账号", "ACCOUNT", "deploy_bot"),
+    ("3306/member_prod?user=rpt_ro&password=x", "ACCOUNT", "rpt_ro"),
+    ("WeChat (chenmei_legal) if needed", "ACCOUNT", "chenmei_legal"),
+    ("(id=88231, 姓名=黄", "ID_NO", "88231"),
+    ("member_no M-0045821. Same", "ID_NO", "M-0045821"),
+    ("Agent ID A10372, SLA 4h", "ID_NO", "A10372"),
+    ("(2024) Jing 0105 Xing Chu 1182 | Client", "CASE_NO", "(2024) Jing 0105 Xing Chu 1182"),
+    ("仲裁案号沪劳人仲(2024)办字第3367号,2024", "CASE_NO", "沪劳人仲(2024)办字第3367号"),
+    ("出院小结(东江三院心内二病区", "ORG", "东江三院"),
+    ("上一家是北辰物流，不用", "ORG", "北辰物流"),
+    ("Dalian Seaway Trading Co., Ltd. said", "ORG", "Dalian Seaway Trading Co., Ltd"),
+    ("上海市浦东新区张杨路1288弄6号1203室 6217", "ADDRESS", "上海市浦东新区张杨路1288弄6号1203室"),
+])
+def test_generic_rules(text, typ, val):
+    assert (typ, val) in {(s.type, s.value) for s in Detector().detect(text)}
+
+
+def test_id_next_to_person_from_model():
+    spans = Detector().detect("Summary | Tina (E20817) | 1 韩雨桐 E20931 供应链", [("Tina", "PERSON"), ("韩雨桐", "PERSON")])
+    assert {("ID_NO", "E20817"), ("ID_NO", "E20931")} <= {(s.type, s.value) for s in spans}
+
+
+@pytest.mark.parametrize("text", [
+    "我和同事去吃饭了，feature-login-v2 merged",
+    "客户张伟 2024年3月来电，工单 INC-882140 已处理",
+    "ping @maya.chen please, see https://x.com/@user",
+    "院长办公会定在周三，三院区的电梯维修中",
+])
+def test_generic_rules_no_false_positive(text):
+    bad = {"HOST", "ACCOUNT", "ID_NO", "SECRET", "EMAIL"}
+    got = [(s.type, s.value) for s in Detector().detect(text) if s.type in bad]
+    assert not got, got

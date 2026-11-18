@@ -73,6 +73,9 @@ def iban_ok(s: str) -> bool:
 # ---------- 规则 ----------
 
 _CN = r"一-龥"
+# Python 的 \b 把汉字当作单词字符，"系统docsrv01.corp" 里 d 前面没有 \b。ASCII 串用这两个边界
+_AB = r"(?<![A-Za-z0-9_])"
+_AE = r"(?![A-Za-z0-9_])"
 SURNAMES = set(
     "王李张刘陈杨黄赵吴周徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤"
 )
@@ -89,13 +92,13 @@ _ORG_SUFFIX = (
     r"(?:股份有限公司|有限责任公司|有限公司|集团|农村商业银行|商业银行|银行|证券|基金管理|基金|信托|保险|资产管理|"
     r"投资|控股|科技|实业|合伙企业(?:（有限合伙）)?|"
     r"医院|卫生院|社区卫生服务中心|诊所|门诊部|体检中心|律师事务所|会计师事务所|事务所|"
-    r"大学|学院|研究院|研究所|工作室)"
+    r"大学|学院|研究院|研究所|工作室|物流|速运|快递|咨询|网络|数据中心|贸易|商贸|传媒|药业|制药|置业|软件|电器|酒店)"
 )
 # 机构名前面常见的连接词，用来切掉吸进来的前文
 _ORG_STOP = "与和向在由对从是的了把被给为及同跟据经将于自至该本我其该位家"
 _EN_ORG = (
-    r"\b(?:[A-Z][A-Za-z&'\-]+,?\s){1,4}"
-    r"(?:Inc\.?|Ltd\.?|LLC|LLP|L\.P\.|LP|Corp\.?|Corporation|PLC|plc|GmbH|AG|AB|SE|NV|BV|S\.A\.|Pty Ltd|Bank|Capital|Partners|Holdings|Group|Securities|Asset Management|Trust|Family Office|"
+    r"\b(?:[A-Z][A-Za-z&'\-]+\s){0,3}[A-Z][A-Za-z&'\-]+,?\s"
+    r"(?:Co\.,?\s?Ltd\.?|Co\.|Inc\.?|Ltd\.?|LLC|LLP|L\.P\.|LP|Corp\.?|Corporation|PLC|plc|GmbH|AG|AB|SE|NV|BV|S\.A\.|Pty Ltd|Bank|Capital|Partners|Holdings|Group|Securities|Asset Management|Trust|Family Office|"
     r"Hospital|Clinic|Medical Center|Health System|Healthcare|Law Group|Law Firm|University|College)\b"
 )
 _EN_NAME_CUE = (
@@ -149,7 +152,13 @@ RULES = [
     # 私钥块、JWT、带凭据的连接串、Bearer 令牌
     ("SECRET", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"), None),
     ("SECRET", re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"), None),
-    ("SECRET", re.compile(r"(?i)\b[a-z][a-z0-9+]{1,15}://[^\s:/@]+:([^\s@/]{3,})@"), "group1"),
+    ("SECRET", re.compile(r"(?i)\b[a-z][a-z0-9+]{1,15}://[^\s:/@]*:([^\s@/]{3,})@"), "group1"),
+    # 用户名、服务账号：URL 里的 user、user=xxx、"xxx 账号"、"service account xxx"、"login is xxx / ..."、"as xxx with"
+    ("ACCOUNT", re.compile(r"(?i)\b[a-z][a-z0-9+]{1,15}://([^\s:/@]+):[^\s@/]*@"), "group1"),
+    ("ACCOUNT", re.compile(r"(?i)[?&;](?:user(?:name)?|uid|login|account)=([^&\s;#]{2,40})"), "group1"),
+    ("ACCOUNT", re.compile(r"(?i)(?:user(?:name)?|login(?: is| as)?|account|service account|svc account|服务账号|账号|帐号|用户名?|登录名)\s*(?:=|:|：|is|为)?\s*[`'\"(（]?([a-z][a-z0-9]*(?:[._\-][a-z0-9]+)+)"), "uname"),
+    ("ACCOUNT", re.compile(r"(?<![A-Za-z0-9_.\-])([a-z][a-z0-9]*(?:[_\-][a-z0-9]+)+)\s*(?:账号|帐号|用户|账户|account)"), "uname"),
+    ("ACCOUNT", re.compile(r"(?i)\bas\s+([a-z][a-z0-9]*(?:[_\-][a-z0-9]+)+)\s+(?:with|using|via)\b"), "uname"),
     ("SECRET", re.compile(r"(?i)\bBearer\s+([A-Za-z0-9._\-]{16,})"), "group1"),
     # "password to Xxx""guest pw Xxx""密码改成了 Xxx""API_KEY=xxx"
     ("SECRET", re.compile(r"(?i)(?:password|passwd|pwd|pw|passcode|密码|口令)\s*(?:(?:was\s+)?(?:reset|changed|set|updated)\s+)?(?:to|改成了?|改为|设为|设置为|重置为)\s*[:：]?\s*([^\s,，;；。、）)\u4e00-\u9fa5]{6,}?)(?=[.。]?(?:[\s,，;；。、）)\u4e00-\u9fa5]|$))"), "group1"),
@@ -162,13 +171,13 @@ RULES = [
     # 有登录意图时，单独出现的"像密码"的字符串：同时含小写、数字，以及大写或符号
     ("SECRET", re.compile(r"(?<![\w@/\\.:\-])([A-Za-z0-9!@#$%^&*()_+=\-?.~]{8,64})(?![\w@/\\])"), "pw_login"),
     # 社交和即时通讯账号：微信 laowang_9527、WeChat: lck_88、QQ 123456789
-    ("ACCOUNT", re.compile(r"(?i)(?:微信号?|vx|wx|WeChat(?: ID)?|QQ号?|钉钉号?|飞书|Telegram|WhatsApp|LINE ID|Skype|Signal)\s*[:：]?\s*([A-Za-z0-9_\-.@+]{4,30})"), "handle"),
+    ("ACCOUNT", re.compile(r"(?i)(?:微信号?|vx|wx|WeChat(?: ID)?|QQ号?|钉钉号?|飞书|Telegram|WhatsApp|LINE ID|Skype|Signal)\s*[:：]?\s*[(（]?\s*([A-Za-z0-9_\-.@+]{4,30})"), "handle"),
     # 验证码、一次性密码：验证码 582913、the code just came in, it's 573920、OTP: 4471
     ("SECRET", re.compile(r"(?:验证码|校验码|动态码|动态密码|短信码)[^\d\n]{0,8}(\d{4,8})(?!\d)"), "group1"),
     ("SECRET", re.compile(r"(?i)(?<!error )(?<!status )(?<!zip )(?<!postal )(?<!area )(?<!promo )(?<!discount )"
                           r"\b(?:otp|one[- ]time (?:pass)?code|verification code|security code|sms code|2fa code|auth code|code)\b"
                           r"[^\d\n]{0,25}?\b(\d{4,8})\b"), "group1"),
-    ("EMAIL", re.compile(r"(?<![:/A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"), None),
+    ("EMAIL", re.compile(r"(?<![/A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![A-Za-z0-9_])"), "email"),
     ("CN_ID", re.compile(r"(?<![0-9])\d{6}[ \-]?\d{8}[ \-]?\d{3}[\dXx](?![0-9A-Za-z])"), "cn_id"),
     ("USCC", re.compile(r"(?<![0-9A-Z])[0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10}(?![0-9A-Z])"), uscc_ok),
     ("CARD", re.compile(r"(?<![0-9])(?:\d[ \-]?){12,18}\d(?![0-9])"), "luhn"),
@@ -180,7 +189,14 @@ RULES = [
     ("SSN", re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), None),
     ("IBAN", re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,3})?\b"), "iban"),
     # 公文/文书编号：沪公(浦)刑立字〔2024〕1187号、京人社函〔2024〕12号
-    ("CASE_NO", re.compile(r"[一-龥()（）]{2,14}[〔\[［]\d{4}[〕\]］]\d{1,6}号"), None),
+    ("CASE_NO", re.compile(r"[一-龥()（）]{2,14}[〔\[［]\d{4}[〕\]］]\d{1,6}号"), "docno"),
+    # 单独的 "ID"：Agent ID A10372、ID 61844
+    ("ID_NO", re.compile(r"(?<![A-Za-z])ID\s*(?:no\.?|#)?\s*[:#：]?\s*([A-Z]{0,3}-?\d{4,10})(?![A-Za-z0-9])"), "group1"),
+    # 数据里的编号键：id=88231、uid:80231、member_no M-0045821、user_id: 7782
+    ("ID_NO", re.compile(r"(?i)(?<![A-Za-z0-9_])(?:id|uid|user_?id|member_?(?:no|id)|emp_?(?:no|id)|patient_?id|mrn|customer_?id|cust_?id)\s*[=:：]?\s*([A-Za-z]{0,3}-?\d{3,12})(?![A-Za-z0-9])"), "group1"),
+    # 拼音写法的案号：(2024) Jing 0105 Xing Chu 1182；仲裁案号：沪劳人仲(2024)办字第3367号
+    ("CASE_NO", re.compile(r"[(（]\d{4}[)）]\s?[A-Z][a-z]{1,8}\s?\d{2,6}\s?(?:[A-Z][a-z]{1,8}\s?){1,3}\d{1,6}(?:\s?Hao)?"), None),
+    ("CASE_NO", re.compile(r"[\u4e00-\u9fa5]{2,10}[（(]\d{4}[)）][\u4e00-\u9fa5]{0,6}第?\d{1,6}号"), "docno"),
     # 中国法院案号：（2024）京0105民初12345号
     ("CASE_NO", re.compile(r"[（(]\d{4}[）)][\u4e00-\u9fa5]{1,2}\d{2,6}[\u4e00-\u9fa5]{1,4}\d{1,6}号(?:之[一二三四五六七八九十]+)?"), None),
     # 带标签的编号：病历号、住院号、工号、护照号、Patient ID、Employee ID、MRN……标签决定它和某个人挂钩
@@ -204,14 +220,18 @@ RULES = [
     # 街道级地址：……路/街/道 X 号、……小区 X 栋 X 室；123 Main St / 45 Oak Avenue, Apt 3
     ("ADDRESS", re.compile(
         r"(?:[\u4e00-\u9fa5]{2,6}(?:省|自治区|市))?(?:[\u4e00-\u9fa5]{2,6}(?:市|区|县|镇|乡))?[\u4e00-\u9fa5]{1,12}"
-        r"(?:路|街|大道|道|巷|弄|胡同)\s?\d{1,5}\s?(?:号|弄)(?:\s?[\u4e00-\u9fa5A-Za-z0-9]{0,12}?(?:\d{1,4}\s?(?:栋|幢|号楼|单元|层|室|号)))*(?:\s?\d{2,5}(?:室)?)?"
+        r"(?:路|街|大道|道|巷|弄|胡同)\s?\d{1,5}\s?(?:号|弄)(?:\s?[\u4e00-\u9fa5A-Za-z0-9]{0,12}?(?:\d{1,4}\s?(?:栋|幢|号楼|单元|层|室|号)))*(?:\d{2,5}室?)?"
         r"|[\u4e00-\u9fa5]{2,10}(?:小区|花园|公寓|苑|新村|家园|大厦)\d{1,3}(?:栋|幢|号楼)(?:\d{1,3}单元)?\d{2,5}(?:室|号)?"), "cn_addr"),
     ("ADDRESS", re.compile(
         r"\b\d{1,6}\s(?:[A-Z][a-z]+\s){1,3}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Terrace|Parkway|Pkwy)\.?"
         r"(?:,?\s(?:Apt|Suite|Ste|Unit|#)\.?\s?[A-Z0-9\-]{1,6})?"), None),
-    ("IP", re.compile(r"\b(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)(?:\.\d{1,3}){2,3}\b"), None),
-    ("HOST", re.compile(r"\b[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.(?:internal|corp|intra|local|lan|svc\.cluster\.local)\b"), None),
-    ("HOST", re.compile(r"\b[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.(?:int|intra|internal|corp|priv|private)\.[a-z0-9\-]+\.[a-z]{2,}\b"), None),
+    ("IP", re.compile(r"(?<![\d.])(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)(?:\.\d{1,3}){2,3}(?![\d.])"), None),
+    ("HOST", re.compile(r"(?<![A-Za-z0-9_.\-])[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.(?:internal|corp|intra|local|lan|svc\.cluster\.local)(?![A-Za-z0-9_\-])"), None),
+    ("HOST", re.compile(r"(?<![A-Za-z0-9_.\-])[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.(?:int|intra|internal|corp|priv|private)\.[a-z0-9\-]+\.[a-z]{2,}(?![A-Za-z0-9_\-])"), None),
+    # 域名里带 inner / internal / intra 字样：bill.stg.fanyun-inner.com
+    ("HOST", re.compile(r"(?<![A-Za-z0-9_.\-@])(?:[a-z0-9\-]+\.)+[a-z0-9]+-(?:inner|internal|intra|corp|office)\.[a-z]{2,}(?![A-Za-z0-9_\-])"), None),
+    # 典型服务器命名：bj-cbs-app03、prod-db-01、sh-k8s-node12
+    ("HOST", re.compile(r"(?<![A-Za-z0-9_.\-/])[a-z]{2,6}(?:-[a-z0-9]{2,8}){0,3}-(?:app|db|web|api|srv|svc|node|host|cache|redis|mq|kafka|es|gw|lb|vm|k8s|nas|fs|bastion|jump|proxy|mysql|pg|ora)-?\d{1,3}(?![A-Za-z0-9_\-])"), None),
     ("HOST", re.compile(r"\\\\([A-Za-z0-9][A-Za-z0-9\-]{1,30})(?=\\)"), "group1"),
     ("ORG", re.compile(rf"[{_CN}A-Za-z0-9（）()]{{2,16}}?{_ORG_SUFFIX}(?:（[{_CN}]{{2,6}}）)?(?:公司|有限公司)?"), "cn_org"),
     ("ORG", re.compile(_EN_ORG), None),
@@ -229,9 +249,11 @@ RULES = [
     ("CODENAME", re.compile(rf"[“\"「]([{_CN}A-Za-z]{{2,6}})[”\"」](?=项目|计划|工程)"), "group1"),
     ("CODENAME", re.compile(rf"(?:代号|项目名称?)[为是：:\s]*[“\"「]?([{_CN}A-Za-z]{{2,6}}?)[”\"」]?(?=[，,。；;）)\s]|$)"), "group1"),
     ("CODENAME", re.compile(rf"(?<=[（(【\[\s“])([{_CN}]{{2,4}}?)(?:项目|计划)(?=[）)】\]，,。：:\s”])"), "group1"),
+    # 医院简称：东江三院、附一院、市二院
+    ("ORG", re.compile(r"(?<![\u4e00-\u9fa5])(?:[\u4e00-\u9fa5]{1,3}[一二三四五六七八九十]院|附[一二三四五六七八九]院?)(?![\u4e00-\u9fa5]{0,1}长)"), None),
     ("ORG", re.compile(r"简称[“\"「『]([^”\"」』]{2,12})[”\"」』]"), "group1"),
     ("PERSON", re.compile(rf"(?:^|[\n\s\]】])([{_CN}]{{2,3}})[:：]"), "cn_name"),
-    ("PERSON", re.compile(r"@([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5]{1,15})"), "group1"),
+    ("PERSON", re.compile(r"(?<![\w:/.%+\-])@([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5.\-]{1,15}?)(?=[\s,，:：;；。!！?？)）]|$)"), "group1"),
     ("PERSON", re.compile(rf"\b((?:{_EN_FIRST_RE})(?:\s[A-Z]\.)?(?:\s[A-Z][a-z\u00e0-\u00ff]+(?:-[A-Z][a-z\u00e0-\u00ff]+)?))\b"), "group1"),
 ]
 
@@ -257,7 +279,7 @@ def _cn_org_clean(text: str, m: re.Match) -> Optional[tuple]:
     cut = max((val.rfind(ch) for ch in _ORG_STOP), default=-1)
     # 只在后缀之前切
     suffix = re.search(_ORG_SUFFIX, val)
-    if suffix and 0 <= cut < suffix.start():
+    if suffix and 0 <= cut < suffix.start() and suffix.start() - cut - 1 >= 2:
         s += cut + 1
         val = text[s:e]
     # "这边客户宁波甬兴投资……""卖方北京睿川科技……"：前面吸进了角色词或口语，从地名或角色词之后开始
@@ -384,6 +406,18 @@ class Detector:
                     s += cut
                     if e - s < 6:
                         continue
+                elif check == "docno":
+                    lab = re.match(r".*?(?:仲裁案号|案号|文号|编号|字号|案件号|立案号)[为是：:\s]*", text[s:e])
+                    if lab and lab.end() < e - s - 4:
+                        s += lab.end()
+                elif check == "email":
+                    if re.search(r"://[^\s]*$", text[max(0, s - 80):s]):
+                        continue  # postgres://user:pass@host 里的 pass@host 不是邮箱
+                elif check == "uname":
+                    s, e = m.start(1), m.end(1)
+                    v = text[s:e]
+                    if re.fullmatch(r"[a-z]+(?:-[a-z]+)+", v) and not re.search(r"(?:svc|bot|admin|test|ro|rw|sa)", v):
+                        continue  # 普通连字符词组
                 elif check == "handle":
                     s, e = m.start(1), m.end(1)
                     v = text[s:e].rstrip(".")
@@ -419,7 +453,29 @@ class Detector:
                 if t == "ORG" and any(text[s:e] == p or text[s:e].startswith(p + " ") for p in PUBLIC_ORGS):
                     continue
                 found.append(Span(s, e, t, text[s:e], src))
-        return _resolve(found)
+        spans = _resolve(found)
+        return _resolve(spans + _ids_next_to_people(text, spans))
+
+
+# 紧挨着人名的编号：Tina (E20817)、韩雨桐 E20931 供应链、Zhang Wei | E-20417 | RMB
+_ADJ_ID = re.compile(r"[\s(（,，|:：/]{1,4}([A-Z]{1,4}-?\d{4,10}|\d{5,8})(?![A-Za-z0-9\-])")
+_ADJ_ID_BEFORE = re.compile(r"(?<![A-Za-z0-9\-])([A-Z]{1,4}-?\d{4,10})[\s|,，:：]{1,3}$")
+_PERSONISH = {"PERSON", "CUSTOMER", "PATIENT", "EMPLOYEE", "CANDIDATE", "CLIENT"}
+
+
+def _ids_next_to_people(text: str, spans: List[Span]) -> List[Span]:
+    out: List[Span] = []
+    for sp in spans:
+        if sp.type not in _PERSONISH:
+            continue
+        m = _ADJ_ID.match(text, sp.end)
+        if m and not re.fullmatch(r"(?:19|20)\d\d\d{0,4}", m.group(1)):  # 年份、日期不算
+            out.append(Span(m.start(1), m.end(1), "ID_NO", m.group(1), "rule"))
+        m = _ADJ_ID_BEFORE.search(text[max(0, sp.start - 16):sp.start])
+        if m:
+            off = max(0, sp.start - 16)
+            out.append(Span(off + m.start(1), off + m.end(1), "ID_NO", m.group(1), "rule"))
+    return out
 
 
 _PRIORITY = {"dict": 0, "checksum": 1, "rule": 2, "model": 3}
