@@ -13,6 +13,7 @@ from __future__ import annotations
 import atexit
 import hashlib
 import json
+import os
 import re
 import threading
 from collections import OrderedDict
@@ -107,6 +108,8 @@ class LocalModelError(RuntimeError):
 
 
 class _LRU(OrderedDict):
+    """内存缓存；设置环境变量 VEIL_LLM_CACHE=文件路径 时，额外写入磁盘（评测反复运行时用，网关默认不落盘）。"""
+
     def __init__(self, cap=2048):
         super().__init__()
         self.cap = cap
@@ -115,11 +118,43 @@ class _LRU(OrderedDict):
         if key in self:
             self.move_to_end(key)
             return self[key]
+        disk = _disk()
+        if disk is not None:
+            row = disk.execute("SELECT v FROM c WHERE k=?", (key,)).fetchone()
+            if row:
+                val = json.loads(row[0])
+                self[key] = val
+                return val
         val = fn()
         self[key] = val
+        if disk is not None:
+            with _LOCK:
+                disk.execute("INSERT OR REPLACE INTO c VALUES (?, ?)", (key, json.dumps(val, ensure_ascii=False)))
+                disk.commit()
         if len(self) > self.cap:
             self.popitem(last=False)
         return val
+
+
+_DISK = None
+
+
+def _disk():
+    global _DISK
+    path = os.environ.get("VEIL_LLM_CACHE")
+    if not path:
+        return None
+    if _DISK is None:
+        import sqlite3
+
+        _DISK = sqlite3.connect(path, check_same_thread=False)
+        _DISK.execute("CREATE TABLE IF NOT EXISTS c (k TEXT PRIMARY KEY, v TEXT)")
+    return _DISK
+
+
+def _ver(*parts: str) -> str:
+    """缓存键里带上提示词的哈希：改了提示词，旧结果自动失效。"""
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:12]
 
 
 _NER_CACHE = _LRU()
@@ -173,8 +208,18 @@ def _junk(t: str, typ: str) -> bool:
     """去掉明显不是人名/机构名的：工单号、产品代码、泛称、职位。"""
     if t.lower() in _GENERIC:
         return True
-    if typ == "SECRET":  # 模型标成密码的，至少要像个密码或数字验证码
-        return not (re.fullmatch(r"\d{4,8}", t) or (len(t) >= 6 and not re.search(r"[\u4e00-\u9fa5\s]", t)))
+    if typ == "SECRET":
+        # 模型只负责补"像密码/令牌"的串；纯数字验证码由规则按上下文识别，模型标的数字、工单号、版本号、CVE 一律不要
+        from .detect import _looks_like_password
+        if re.fullmatch(r"(?i)CVE-\d{4}-\d+|[A-Z]{2,8}-\d+|v?\d+(?:[.\-]\d+)+|[\d\-/:.]+", t):
+            return True
+        return not (_looks_like_password(t, strict=True) or re.match(r"(?:sk|pk|rk|ghp|xox[bp]|AKIA)[-_]", t))
+    if typ == "PERSON" and re.fullmatch(r"(?i)(?:mr|mrs|ms|miss|dr|prof)\.?", t):
+        return True
+    if typ == "ORG" and re.fullmatch(r"[A-Za-z][\w\-. ]*", t):
+        # 英文"机构名"：全小写的（billing、ios）、≤4 个字母的缩写（DBA、IT）、语言代码、"Our ..." 都不算
+        if t == t.lower() or (len(t) <= 4 and t.isupper()) or re.fullmatch(r"[a-z]{2}-[A-Za-z]{2,4}", t) or t.lower().startswith("our "):
+            return True
     if re.search(r"\d", t) and re.search(r"[-_#]|^[A-Z]{1,5}\d|\d{4,}", t):  # GD20261014-0087、INC-882140、T-4471902
         return True
     if re.search(r"(?:团队|部门|中心|委员会|保证|担保方式|天|号|期|型|混合[A-Z]?|债券|理财|基金[A-Z]?)$", t) and typ == "ORG":
@@ -193,7 +238,7 @@ def ner(path: str, text: str) -> List[Tuple[str, str]]:
     """返回 [(原文片段, 类型)]，只保留确实出现在原文里的片段。"""
     if not text.strip():
         return []
-    key = hashlib.sha256((path + "\0" + text).encode()).hexdigest()
+    key = hashlib.sha256((path + "\0ner\0" + _ver(NER_SYSTEM, str(NER_CHUNK_SIZES)) + "\0" + text).encode()).hexdigest()
 
     def run():
         found: List[Tuple[str, str]] = []
@@ -212,12 +257,11 @@ def ner(path: str, text: str) -> List[Tuple[str, str]]:
                 t, typ = str(e.get("text", "")).strip(), e.get("type", "")
                 if e.get("public") or typ not in ("PERSON", "ORG", "ADDRESS", "SECRET") or len(t) < 2 or t not in ch:
                     continue
-                if _junk(t, typ):
-                    continue
                 found.append((t, typ))
         return list(dict.fromkeys(found))
 
-    return _NER_CACHE.get_or(key, run)
+    # 缓存模型原始输出，过滤在缓存之外做：调整过滤规则不需要重跑模型
+    return [tuple(x) for x in _NER_CACHE.get_or(key, run) if not _junk(x[0], x[1])]
 
 
 def classify_content(path: str, policy_text: str, text: str) -> dict:
@@ -225,7 +269,7 @@ def classify_content(path: str, policy_text: str, text: str) -> dict:
     长文本按块判断，任一块违规即违规。模型出错时按违规处理（宁可多拦）。"""
     if not text.strip() or not policy_text.strip():
         return {"violates": False, "category": "", "reason": ""}
-    key = hashlib.sha256((path + "\0cls\0" + policy_text + "\0" + text).encode()).hexdigest()
+    key = hashlib.sha256((path + "\0cls\0" + _ver(CLS_SYSTEM) + "\0" + policy_text + "\0" + text).encode()).hexdigest()
 
     def run():
         for ch in _chunks(text, 1500):
@@ -244,7 +288,7 @@ def classify_content(path: str, policy_text: str, text: str) -> dict:
 def generalize(path: str, text: str) -> str:
     """改写能让人认出被遮实体的上下文。由模型列出"可识别短语 → 笼统说法"，再由代码逐个精确替换：
     只动被点名的短语，占位符和业务数字不会被模型顺手改掉。失败时退回原文（泛化是附加保护，不是第一道防线）。"""
-    key = hashlib.sha256((path + "\0gen\0" + text).encode()).hexdigest()
+    key = hashlib.sha256((path + "\0gen\0" + _ver(GEN_SYSTEM) + "\0" + text).encode()).hexdigest()
 
     def run():
         out = text
