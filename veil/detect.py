@@ -156,6 +156,11 @@ RULES = [
     ("SECRET", re.compile(r"(?i)\b[A-Z0-9_]*(?:API[_-]?KEY|SECRET|TOKEN|PASSWORD|PASSWD|ACCESS[_-]?KEY)[A-Z0-9_]*\s*[=:]\s*[\"']?([^\s\"']{8,})"), "group1"),
     ("SECRET", re.compile(r"(?i)(?:password|passwd|pwd|pw|passcode|密码|口令|secret|token|api key|apikey)(?:\s*(?:是|为|is|:|：|=))?\s*([^\s,，;；。、）)一-龥]{4,}?)(?=[.。]?(?:[\s,，;；。、）)一-龥]|$))"), "group1"),
     ("SECRET", re.compile(r"\b[a-z]{2,8}_(?:live|test|prod|svc|tok|key|sk|pat)_[A-Za-z0-9]{12,}\b"), None),
+    # 账号+密码成对出现："账号 liuck 密码 xxx" 已由上面的规则处理；这里处理 "liuck / Abc#2026xy""user: lck, Qw9!kLm2" 这类
+    ("SECRET", re.compile(r"(?i)(?:账号|帐号|用户名|用户|登录名|工号|user(?:name)?|login|id)\s*[:：=]?\s*[\w.\-@]{2,40}\s*(?:[/／|]|[,，;；]\s*|\s+)\s*([^\s/／|,，;；。、]{6,64})"), "cred"),
+    ("SECRET", re.compile(r"(?<![\w/:.])[\w.\-@]{2,40}\s*[/／]\s*([^\s/／|,，;；。、]{6,64})(?![\w/])"), "cred_login"),
+    # 有登录意图时，单独出现的"像密码"的字符串：同时含小写、数字，以及大写或符号
+    ("SECRET", re.compile(r"(?<![\w@/\\.:\-])([A-Za-z0-9!@#$%^&*()_+=\-?.~]{8,64})(?![\w@/\\])"), "pw_login"),
     # 验证码、一次性密码：验证码 582913、the code just came in, it's 573920、OTP: 4471
     ("SECRET", re.compile(r"(?:验证码|校验码|动态码|动态密码|短信码)[^\d\n]{0,8}(\d{4,8})(?!\d)"), "group1"),
     ("SECRET", re.compile(r"(?i)(?<!error )(?<!status )(?<!zip )(?<!postal )(?<!area )(?<!promo )(?<!discount )"
@@ -278,6 +283,29 @@ def _cn_org_clean(text: str, m: re.Match) -> Optional[tuple]:
     return s, e
 
 
+_LOGIN_INTENT = re.compile(r"(?i)登录|登陆|登入|登一下|登进|sign[\s-]?(?:me |us )?in|log[\s-]?(?:me |us )?in|logon|credential|凭据|凭证|账密|账号密码|用户名密码")
+
+
+def _looks_like_password(v: str, strict: bool = False) -> bool:
+    """像密码：长度够、字符种类多，且不是日期、编号、网址、路径、普通单词。"""
+    if len(v) < 6 or len(v) > 64 or re.search(r"[\u4e00-\u9fa5\s]", v):
+        return False
+    if re.fullmatch(r"\d{1,4}([/\-.]\d{1,4}){1,2}", v) or re.fullmatch(r"[A-Z]{1,6}-?\d+(?:-\d+)*", v):
+        return False  # 日期、工单号
+    if re.match(r"(?i)https?|www\.|[a-z]:\\", v) or "@" in v and "." in v.split("@")[-1]:
+        return False
+    if re.fullmatch(r"[\w\-]+\.[A-Za-z]{1,5}", v) or re.fullmatch(r"(?i)v?\d+(?:\.\d+)+(?:[-+.][\w.]+)?", v):
+        return False  # 文件名、版本号
+    if re.fullmatch(r"[A-Za-z]+(?:[-_.][A-Za-z]+)*", v):
+        return False  # 纯字母单词或带连字符的词组
+    if re.fullmatch(r"[a-z0-9]+(?:[-_][a-z0-9]+)+", v):
+        return False  # 分支名、slug：login-v2、feature_x
+    kinds = sum(bool(re.search(p, v)) for p in (r"[a-z]", r"[A-Z]", r"\d", r"[^A-Za-z0-9]"))
+    if strict:
+        return len(v) >= 8 and bool(re.search(r"[a-z]", v)) and bool(re.search(r"\d", v)) and kinds >= 3
+    return kinds >= 2 and bool(re.search(r"\d|[^A-Za-z0-9]", v))
+
+
 _CN_AFTER_NAME = set("已将会说称表示负责作为的在于和与同也还要对向跟让把被来去是有今昨明本先后再又都就才却近直刚正曾仍通经名投咨反")
 
 
@@ -351,6 +379,14 @@ class Detector:
                     cut = max(v.rfind(w) + len(w) for w in ("住在", "家住", "现住", "居住于", "住址", "地址", "位于", "搬到", "：", ":") if w in v) if any(w in v for w in ("住在", "家住", "现住", "居住于", "住址", "地址", "位于", "搬到", "：", ":")) else 0
                     s += cut
                     if e - s < 6:
+                        continue
+                elif check in ("cred", "cred_login", "pw_login"):
+                    s, e = m.start(1), m.end(1)
+                    v = text[s:e].rstrip(".")
+                    e = s + len(v)
+                    if not _looks_like_password(v, strict=(check == "pw_login")):
+                        continue
+                    if check != "cred" and not _LOGIN_INTENT.search(text):
                         continue
                 elif check == "iban":
                     if not iban_ok(m.group(0)):
