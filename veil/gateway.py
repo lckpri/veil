@@ -118,13 +118,14 @@ class Pipeline:
         dec = Decision("api", entity_counts=counts, sources=sources)
 
         hit = [m for m in self.policy.local_only_markers if m.lower() in joined.lower()]
-        content = None
-        if not hit and self.policy.sensitive_content and self.policy.local_model_path:
-            from . import local_llm
-            content = local_llm.classify_content(self.policy.local_model_path, self.policy.sensitive_content, user_texts(body))
-            dec.content_check = content
         binary: List[str] = []
         masked = _map_request(body, lambda s: self.masker.apply(s, vault), binary)
+        content = None
+        if not hit and self.policy.sensitive_content and self.policy.local_model_path:
+            # 看脱敏后的文字：标识符已经换成占位符，模型只需判断"内容"本身，不会因为出现姓名、证件号就误拦
+            from . import local_llm
+            content = local_llm.classify_content(self.policy.local_model_path, self.policy.sensitive_content, user_texts(masked))
+            dec.content_check = content
         if hit:
             dec.action, dec.reason = "local", f"含密级标记：{', '.join(hit)}"
         elif content and content.get("violates"):

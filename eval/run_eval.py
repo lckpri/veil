@@ -333,7 +333,10 @@ def main():
         dom = Path(args.data).name
         pol = yaml.safe_load((Path(__file__).parent / "domains.yaml").read_text())[dom]["policy"]
         for c in cases:
-            r = local_llm.classify_content(str(MODELS["llm8b"]), pol, c["text"])
+            # 和网关一致：判断脱敏后的文字
+            pre = prepared.get((c["id"], "rules+dict+llm8b"))
+            text = pipeline_for("rules+dict+llm8b", c).masker.apply(c["text"], pre[1]) if pre else c["text"]
+            r = local_llm.classify_content(str(MODELS["llm8b"]), pol, text)
             content.append({"id": c["id"], "lang": c["lang"], "label": bool(c.get("violates")), "pred": bool(r["violates"]),
                             "category": r.get("category"), "reason": r.get("reason"), "why_label": c.get("violation", "")})
     (OUT / f"results_{args.data.replace('/', '_')}{tag}{'_offline' if args.no_api else ''}.json").write_text(json.dumps({"model": model, "cases": recs, "reid": reid, "content": content}, ensure_ascii=False, indent=1))

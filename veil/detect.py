@@ -156,6 +156,11 @@ RULES = [
     ("SECRET", re.compile(r"(?i)\b[A-Z0-9_]*(?:API[_-]?KEY|SECRET|TOKEN|PASSWORD|PASSWD|ACCESS[_-]?KEY)[A-Z0-9_]*\s*[=:]\s*[\"']?([^\s\"']{8,})"), "group1"),
     ("SECRET", re.compile(r"(?i)(?:password|passwd|pwd|pw|passcode|密码|口令|secret|token|api key|apikey)(?:\s*(?:是|为|is|:|：|=))?\s*([^\s,，;；。、）)一-龥]{4,}?)(?=[.。]?(?:[\s,，;；。、）)一-龥]|$))"), "group1"),
     ("SECRET", re.compile(r"\b[a-z]{2,8}_(?:live|test|prod|svc|tok|key|sk|pat)_[A-Za-z0-9]{12,}\b"), None),
+    # 验证码、一次性密码：验证码 582913、the code just came in, it's 573920、OTP: 4471
+    ("SECRET", re.compile(r"(?:验证码|校验码|动态码|动态密码|短信码)[^\d\n]{0,8}(\d{4,8})(?!\d)"), "group1"),
+    ("SECRET", re.compile(r"(?i)(?<!error )(?<!status )(?<!zip )(?<!postal )(?<!area )(?<!promo )(?<!discount )"
+                          r"\b(?:otp|one[- ]time (?:pass)?code|verification code|security code|sms code|2fa code|auth code|code)\b"
+                          r"[^\d\n]{0,25}?\b(\d{4,8})\b"), "group1"),
     ("EMAIL", re.compile(r"(?<![:/A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"), None),
     ("CN_ID", re.compile(r"(?<![0-9])\d{6}[ \-]?\d{8}[ \-]?\d{3}[\dXx](?![0-9A-Za-z])"), "cn_id"),
     ("USCC", re.compile(r"(?<![0-9A-Z])[0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10}(?![0-9A-Z])"), uscc_ok),
@@ -167,6 +172,8 @@ RULES = [
         r"(?-i:([0-9A-Z][0-9A-Z \-]{5,24}[0-9]))"), "account"),
     ("SSN", re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), None),
     ("IBAN", re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,3})?\b"), "iban"),
+    # 公文/文书编号：沪公(浦)刑立字〔2024〕1187号、京人社函〔2024〕12号
+    ("CASE_NO", re.compile(r"[一-龥()（）]{2,14}[〔\[［]\d{4}[〕\]］]\d{1,6}号"), None),
     # 中国法院案号：（2024）京0105民初12345号
     ("CASE_NO", re.compile(r"[（(]\d{4}[）)][\u4e00-\u9fa5]{1,2}\d{2,6}[\u4e00-\u9fa5]{1,4}\d{1,6}号(?:之[一二三四五六七八九十]+)?"), None),
     # 带标签的编号：病历号、住院号、工号、护照号、Patient ID、Employee ID、MRN……标签决定它和某个人挂钩
@@ -175,7 +182,10 @@ RULES = [
         r"工号|员工编号|员工号|职工号|人员编号|学号|考生号|护照号码?|港澳通行证号?|驾驶证号|执业证号|执业证书编号|律师证号|会员号|"
         r"\bMRN|\bmedical record(?: number| no\.?)?|\bpatient (?:ID|no\.?|number)|\bmember ID|\bpolicy (?:ID|number)|"
         r"\bemployee (?:ID|no\.?|number)|\bstaff ID|\bbadge(?: no\.?| #)?|\bpassport(?: no\.?| number)?|"
-        r"\bdriver'?s licen[cs]e(?: no\.?| number)?|\bNPI|\bbar (?:no\.?|number)|\bstudent ID)"
+        r"\bdriver'?s licen[cs]e(?: no\.?| number)?|\bNPI|\bbar (?:no\.?|number)|\bstudent ID|"
+        r"合同编号|协议编号|合同号|保单号|理赔号|报案号|赔案号|立案编号|案件编号|档案号|客户号|会员编号|坐席号?|"
+        r"\bemp(?:loyee)?\.?(?:\s*(?:no\.?|#|id))?|\b(?:plan|member|claim|policy|contract|agreement|file|case|matter|"
+        r"reference|ref|customer|client) (?:no\.?|number|#|id)|\bclaim|\bagreement)"
         r"\s*[:：#]?\s*(?-i:([A-Z0-9][A-Z0-9\-]{3,20}))"), "group1"),
     ("PHONE", re.compile(r"(?<![0-9])(?:\+?86[\s\-]?)?1[3-9]\d[\s\-]?\d{4}[\s\-]?\d{4}(?![0-9])"), None),
     ("PHONE", re.compile(r"(?<![0-9])(?:\+1[\s\-.]?)?\(?\d{3}\)?[\s\-.]\d{3}[\s\-.]\d{4}(?:\s?(?:x|ext\.?)\s?\d{1,5})?(?![0-9])"), None),
