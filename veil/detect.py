@@ -161,6 +161,8 @@ RULES = [
     ("SECRET", re.compile(r"(?<![\w/:.])[\w.\-@]{2,40}\s*[/／]\s*([^\s/／|,，;；。、]{6,64})(?![\w/])"), "cred_login"),
     # 有登录意图时，单独出现的"像密码"的字符串：同时含小写、数字，以及大写或符号
     ("SECRET", re.compile(r"(?<![\w@/\\.:\-])([A-Za-z0-9!@#$%^&*()_+=\-?.~]{8,64})(?![\w@/\\])"), "pw_login"),
+    # 社交和即时通讯账号：微信 laowang_9527、WeChat: lck_88、QQ 123456789
+    ("ACCOUNT", re.compile(r"(?i)(?:微信号?|vx|wx|WeChat(?: ID)?|QQ号?|钉钉号?|飞书|Telegram|WhatsApp|LINE ID|Skype|Signal)\s*[:：]?\s*([A-Za-z0-9_\-.@+]{4,30})"), "handle"),
     # 验证码、一次性密码：验证码 582913、the code just came in, it's 573920、OTP: 4471
     ("SECRET", re.compile(r"(?:验证码|校验码|动态码|动态密码|短信码)[^\d\n]{0,8}(\d{4,8})(?!\d)"), "group1"),
     ("SECRET", re.compile(r"(?i)(?<!error )(?<!status )(?<!zip )(?<!postal )(?<!area )(?<!promo )(?<!discount )"
@@ -189,6 +191,8 @@ RULES = [
         r"\bemployee (?:ID|no\.?|number)|\bstaff ID|\bbadge(?: no\.?| #)?|\bpassport(?: no\.?| number)?|"
         r"\bdriver'?s licen[cs]e(?: no\.?| number)?|\bNPI|\bbar (?:no\.?|number)|\bstudent ID|"
         r"合同编号|协议编号|合同号|保单号|理赔号|报案号|赔案号|立案编号|案件编号|档案号|客户号|会员编号|坐席号?|"
+        r"证明编号|证书编号|证件号码?|执照号|资格证号|\bEID|\bstaff (?:no\.?|number|#)|\bcert(?:ificate)? (?:no\.?|number|#)|"
+        r"\blicen[cs]e (?:no\.?|number|#)|\bpermit (?:no\.?|number|#)|"
         r"\bemp(?:loyee)?\.?(?:\s*(?:no\.?|#|id))?|\b(?:plan|member|claim|policy|contract|agreement|file|case|matter|"
         r"reference|ref|customer|client) (?:no\.?|number|#|id)|\bclaim|\bagreement)"
         r"\s*[:：#]?\s*(?-i:([A-Z0-9][A-Z0-9\-]{3,20}))"), "group1"),
@@ -200,7 +204,7 @@ RULES = [
     # 街道级地址：……路/街/道 X 号、……小区 X 栋 X 室；123 Main St / 45 Oak Avenue, Apt 3
     ("ADDRESS", re.compile(
         r"(?:[\u4e00-\u9fa5]{2,6}(?:省|自治区|市))?(?:[\u4e00-\u9fa5]{2,6}(?:市|区|县|镇|乡))?[\u4e00-\u9fa5]{1,12}"
-        r"(?:路|街|大道|道|巷|弄|胡同)\d{1,5}(?:号|弄)(?:[\u4e00-\u9fa5A-Za-z0-9]{0,12}?(?:\d{1,4}(?:栋|幢|号楼|单元|层|室|号)))*"
+        r"(?:路|街|大道|道|巷|弄|胡同)\s?\d{1,5}\s?(?:号|弄)(?:\s?[\u4e00-\u9fa5A-Za-z0-9]{0,12}?(?:\d{1,4}\s?(?:栋|幢|号楼|单元|层|室|号)))*(?:\s?\d{2,5}(?:室)?)?"
         r"|[\u4e00-\u9fa5]{2,10}(?:小区|花园|公寓|苑|新村|家园|大厦)\d{1,3}(?:栋|幢|号楼)(?:\d{1,3}单元)?\d{2,5}(?:室|号)?"), "cn_addr"),
     ("ADDRESS", re.compile(
         r"\b\d{1,6}\s(?:[A-Z][a-z]+\s){1,3}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Terrace|Parkway|Pkwy)\.?"
@@ -380,6 +384,12 @@ class Detector:
                     s += cut
                     if e - s < 6:
                         continue
+                elif check == "handle":
+                    s, e = m.start(1), m.end(1)
+                    v = text[s:e].rstrip(".")
+                    e = s + len(v)
+                    if not re.search(r"\d|_", v) and len(v) < 6:
+                        continue  # "微信 群里""QQ 邮箱"这类不是账号
                 elif check in ("cred", "cred_login", "pw_login"):
                     s, e = m.start(1), m.end(1)
                     v = text[s:e].rstrip(".")
