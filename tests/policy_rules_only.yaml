@@ -1,0 +1,38 @@
+mask_types:
+- PERSON
+- ORG
+- CN_ID
+- USCC
+- CARD
+- ACCOUNT
+- SSN
+- IBAN
+- PHONE
+- EMAIL
+- SECRET
+- IP
+- HOST
+- CODENAME
+- CUSTOMER
+- ID_NO
+- CASE_NO
+- ADDRESS
+- PATIENT
+- EMPLOYEE
+local_only_markers:
+- 绝密
+- 机密
+- 内幕信息
+- 未公开重大信息
+- Strictly Confidential
+- Top Secret
+- MNPI
+- Material Non-Public
+max_entities_for_api: 200
+binary_content: block
+local_endpoint: ''
+local_model: ''
+local_model_path: ''
+local_ner: true
+generalize: 'off'
+dictionary_file: ../dictionary.csv

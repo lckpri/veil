@@ -1,0 +1,62 @@
+# 评测用的行业描述。生成器只看到这里的描述，看不到识别代码。
+# policy 是假想的使用单位写给网关的"敏感内容说明"（也作为 docs/policies 下的示例）。
+
+finance:
+  name: 金融（银行、券商、资管）
+  docs_cn: 客服来电记录、投诉工单、KYC/反洗钱尽调、授信审批意见、贷后检查、投行会议纪要、交易员群聊、运维交接
+  docs_en: call-center notes, complaint tickets, KYC/AML reviews, credit memos, deal-team emails, trading desk chats, ops handovers
+  identifiers: 客户和对手方姓名与公司名、员工名和昵称、身份证、银行卡、账号、IBAN、统一社会信用代码、电话、邮箱、项目代号、密码令牌、内网主机
+  policy: |
+    以下内容不得发送给外部 AI 服务（即使姓名已隐去）：
+    1. 尚未公开的并购、发行、重组等交易信息，以及任何标明内幕信息、MNPI 的内容；
+    2. 客户的账户密码、交易密码、短信验证码；
+    3. 可疑交易报告、反洗钱调查结论。
+    普通的客户投诉、业务咨询、已公开的市场信息可以在隐去身份信息后发送。
+
+healthcare:
+  name: 医疗（医院、诊所、互联网医疗、医保）
+  docs_cn: 门诊病历、出院小结、护理交班记录、会诊意见、检验报告解读、患者投诉、医保报销审核、医生群聊、互联网问诊记录
+  docs_en: clinic notes, discharge summaries, nursing handoffs, consult notes, lab report summaries, patient complaints, insurance claim reviews, clinician chats, telehealth transcripts
+  identifiers: 患者姓名和家属、医生护士姓名和称呼、病历号、住院号、医保号、MRN、身份证、电话、地址、医院和诊所名
+  policy: |
+    以下内容不得发送给外部 AI 服务：
+    1. 能对应到具体患者的诊断、病史、用药、检查结果、手术和治疗记录（即使姓名已隐去，只要同时出现病历号、床号、日期、科室等能定位到人的信息，也算能对应到具体患者）；
+    2. 精神疾病、传染病（如 HIV、乙肝）、生殖健康、基因检测、药物滥用相关的任何个人信息，无论能否对应到人；
+    3. 未成年患者的任何病情信息。
+    不含具体患者的医学知识问答、科室排班、设备维修、行政通知可以发送。
+
+legal:
+  name: 法律（律所、法务部、法院辅助）
+  docs_cn: 案件委托记录、庭审笔记、证据清单、律师函草稿、合同审查意见、调解记录、法务群聊、案件进度周报
+  docs_en: client intake notes, hearing notes, evidence lists, demand letter drafts, contract review memos, mediation notes, legal team chats, matter status reports
+  identifiers: 当事人、对方当事人、证人、律师、法官姓名，公司名，案号，身份证，电话，邮箱，地址，合同编号
+  policy: |
+    以下内容不得发送给外部 AI 服务：
+    1. 尚未公开的诉讼和仲裁策略、和解底价、证据中的不利事实、律师对胜诉概率的评估；
+    2. 刑事案件当事人的案情细节；
+    3. 标明"律师-客户特权""attorney-client privileged""保密"的内容。
+    公开的法律法规问答、已公开的判决文书分析、通用合同条款起草可以发送。
+
+hr:
+  name: 人力资源（招聘、员工关系、薪酬）
+  docs_cn: 面试评价、背景调查记录、绩效面谈纪要、薪酬调整审批、离职面谈、员工投诉调查、HR 群聊、入职材料清单
+  docs_en: interview feedback, background check notes, performance review notes, compensation change approvals, exit interviews, employee relations investigations, HR team chats, onboarding checklists
+  identifiers: 员工、候选人、经理姓名和昵称，工号，身份证，电话，邮箱，住址，前雇主和学校名称
+  policy: |
+    以下内容不得发送给外部 AI 服务：
+    1. 能对应到具体员工或候选人的薪酬数字、绩效评级、纪律处分、裁员名单；
+    2. 员工的健康状况、怀孕、残疾、宗教、性取向、工会身份等信息，无论能否对应到人；
+    3. 员工投诉和内部调查中的指控细节。
+    不含具体员工的招聘文案、通用制度解读、培训材料可以发送。
+
+software:
+  name: 软件研发（研发团队、运维、安全）
+  docs_cn: 故障复盘、值班交接、代码评审意见、工单、部署记录、安全漏洞报告、研发群聊、配置文件片段
+  docs_en: incident postmortems, on-call handoffs, code review comments, tickets, deploy logs, vulnerability reports, engineering chats, config snippets
+  identifiers: 工程师姓名和账号、客户公司名、密钥、令牌、密码、连接串、内网主机名和 IP、内部域名、工单号
+  policy: |
+    以下内容不得发送给外部 AI 服务：
+    1. 尚未修复的安全漏洞细节（利用方式、受影响的内部系统）；
+    2. 公司核心算法和未开源代码的完整实现（单个报错片段、通用函数可以发送）；
+    3. 生产环境的用户数据样本。
+    密钥、密码、内网地址由网关自动替换，不需要因此拦截整段内容。

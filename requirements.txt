@@ -1,0 +1,7 @@
+fastapi==0.128.8
+httpx==0.28.1
+llama_cpp_python==0.3.37
+pandas==2.3.3
+pytest==8.4.2
+PyYAML==6.0.3
+uvicorn==0.39.0

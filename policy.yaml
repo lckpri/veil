@@ -1,0 +1,62 @@
+# Veil 脱敏与路由策略。合规部门改这个文件即可，改完重启网关生效。
+
+# 要替换成占位符的类型。不在列表里的类型只记入审计，不替换。
+mask_types:
+  - PERSON      # 人名（规则识别，会漏，建议配合 dictionary.csv）
+  - ORG         # 机构名
+  - CN_ID       # 身份证（校验位）
+  - USCC        # 统一社会信用代码（校验位）
+  - CARD        # 银行卡/信用卡（Luhn 校验）
+  - ACCOUNT     # "账号：xxx" 后面的号码
+  - SSN
+  - IBAN
+  - PHONE
+  - EMAIL
+  - SECRET      # 密钥、密码
+  - IP          # 内网 IP
+  - HOST        # 内网主机名
+  - CODENAME    # 项目代号（来自字典）
+  - CUSTOMER    # 客户名（来自字典）
+  - ID_NO       # 带标签的编号：病历号、住院号、工号、护照号、MRN、Employee ID……
+  - CASE_NO     # 法院案号
+  - ADDRESS     # 街道级地址
+  - PATIENT     # 患者（来自名单）
+  - EMPLOYEE    # 员工（来自名单）
+
+# 出现这些标记的请求不出内网：配置了本地模型就转本地，否则直接拒绝。
+local_only_markers:
+  - 绝密
+  - 机密
+  - 内幕信息
+  - 未公开重大信息
+  - Strictly Confidential
+  - Top Secret
+  - MNPI
+  - Material Non-Public
+
+# 单个请求里识别出的敏感实体超过这个数，同样走本地或拒绝（大批量客户数据不应走外部 API）。
+max_entities_for_api: 200
+
+# 图片、PDF 网关无法检查内容。block = 拒绝；allow = 放行（不建议）。
+binary_content: block
+
+# 本地模型（Anthropic 兼容接口，例如 Ollama 的 /v1/messages）。留空表示没有本地模型。
+local_endpoint: ""
+local_model: ""
+
+# 本机模型（GGUF 文件，llama.cpp 在网关进程内运行，不联网）。留空 = 只用规则。
+local_model_path: models/Qwen3-8B-Q4_K_M.gguf
+# 用本地模型补充识别规则漏掉的人名、机构名（员工名、昵称、聊天账号、外国人名、公司简称）
+local_ner: true
+# 上下文泛化：off = 不改写；org = 有被遮的机构时，把能认出它的短语换成笼统说法；always = 所有较长的用户输入都改写
+# 评测显示对知名上市公司效果有限（见 eval/out），不要把它当作主要防线
+generalize: "off"
+
+# 哪些"内容"不得出网（不是标识符，是内容本身：诊断、薪资、案情、源代码……）。用大白话写，由本机模型逐条执行。
+# 留空 = 不做内容检查。需要配置 local_model_path。示例见 docs/policies/。
+sensitive_content: ""
+# 违反上一条时：local = 由本机模型回答（没有本机模型则拒绝）；block = 直接拒绝
+sensitive_action: local
+
+# 机构自有字典：每行 "文本,类型"。最可靠的识别来源。
+dictionary_file: dictionary.csv

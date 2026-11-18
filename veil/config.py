@@ -1,0 +1,87 @@
+"""配置：策略文件 + 上游 API。
+
+上游 API 优先级：环境变量 VEIL_UPSTREAM_URL / VEIL_UPSTREAM_KEY > ~/.claude/settings.json（ccswitch）。
+不在代码里写任何密钥。
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+CLAUDE_SETTINGS = Path.home() / ".claude" / "settings.json"
+
+
+@dataclass
+class Policy:
+    mask_types: List[str]
+    local_only_markers: List[str] = field(default_factory=list)
+    max_entities_for_api: int = 200
+    binary_content: str = "block"
+    local_endpoint: str = ""
+    local_model: str = ""
+    local_model_path: str = ""   # 本机 GGUF 模型文件；设置后启用本地识别 / 泛化 / 本地回答
+    local_ner: bool = True       # 用本地模型补充识别人名、机构名
+    generalize: str = "off"      # off | org（含机构占位符时改写上下文） | always
+    sensitive_content: str = ""  # 用大白话写的"哪些内容不得出网"，由本机模型执行
+    sensitive_action: str = "local"  # 违反上一条时：local（本机模型回答，没有本机模型则拒绝） | block
+    dictionary: Dict[str, str] = field(default_factory=dict)
+
+
+def load_policy(path: Optional[Path] = None) -> Policy:
+    path = Path(path or os.environ.get("VEIL_POLICY", ROOT / "policy.yaml"))
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    dictionary: Dict[str, str] = {}
+    dfile = raw.pop("dictionary_file", None)
+    if dfile:
+        dpath = (path.parent / dfile) if not Path(dfile).is_absolute() else Path(dfile)
+        if dpath.exists():
+            with dpath.open(encoding="utf-8") as f:
+                for row in csv.DictReader(f):
+                    if row.get("text"):
+                        dictionary[row["text"].strip()] = (row.get("type") or "CUSTOMER").strip()
+    # YAML 会把裸写的 off / on 读成布尔值
+    g = raw.get("generalize", "off")
+    raw["generalize"] = "off" if g is False or g is None else ("org" if g is True else str(g))
+    if raw["generalize"] not in ("off", "org", "always"):
+        raise ValueError(f"policy.yaml: generalize 只能是 off / org / always，现在是 {g!r}")
+    lp = raw.get("local_model_path") or ""
+    if lp and not Path(lp).is_absolute():
+        raw["local_model_path"] = str((path.parent / lp).resolve())
+    if raw.get("local_model_path") and not Path(raw["local_model_path"]).exists():
+        raw["local_model_path"] = ""  # 文件不在就不启用，不让网关起不来
+    return Policy(dictionary=dictionary, **raw)
+
+
+@dataclass
+class Upstream:
+    base_url: str
+    token: str
+    auth_mode: str = "bearer"  # bearer | x-api-key
+    default_model: str = ""
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.base_url and self.token)
+
+
+def load_upstream() -> Upstream:
+    env: Dict[str, str] = {}
+    try:
+        env = json.loads(CLAUDE_SETTINGS.read_text()).get("env", {})
+    except Exception:
+        pass
+    url = os.environ.get("VEIL_UPSTREAM_URL") or env.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
+    token = os.environ.get("VEIL_UPSTREAM_KEY") or env.get("ANTHROPIC_AUTH_TOKEN") or ""
+    mode = "bearer"
+    if not token:
+        token = os.environ.get("ANTHROPIC_API_KEY") or env.get("ANTHROPIC_API_KEY") or ""
+        mode = "x-api-key"
+    model = os.environ.get("VEIL_MODEL") or env.get("ANTHROPIC_DEFAULT_SONNET_MODEL") or env.get("ANTHROPIC_MODEL") or ""
+    return Upstream(url.rstrip("/"), token, mode, model)
