@@ -58,6 +58,7 @@ def pipeline_for(cfg: str, case: Dict) -> Pipeline:
     pol.local_model_path = str(llm) if llm else ""
     pol.local_ner = bool(llm)
     pol.generalize = "org" if "gen" in parts else "off"
+    pol.local_ner_mode = "thorough" if "thorough" in parts else "fast"
     return Pipeline(pol)
 
 

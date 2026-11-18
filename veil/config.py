@@ -28,6 +28,7 @@ class Policy:
     local_model: str = ""
     local_model_path: str = ""   # 本机 GGUF 模型文件；设置后启用本地识别 / 泛化 / 本地回答
     local_ner: bool = True       # 用本地模型补充识别人名、机构名
+    local_ner_mode: str = "fast"  # fast（默认，单段约 2–3 秒）| thorough（召回略高，慢约 8 倍）
     generalize: str = "off"      # off | org（含机构占位符时改写上下文） | always
     sensitive_content: str = ""  # 用大白话写的"哪些内容不得出网"，由本机模型执行
     sensitive_action: str = "local"  # 违反上一条时：local（本机模型回答，没有本机模型则拒绝） | block

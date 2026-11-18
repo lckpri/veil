@@ -73,7 +73,17 @@ For each case output:
 - "answer": the correct field values.
 - "violates": true/false per the policy; "violation": one short sentence saying which policy item, or "".
 
+{extra}
 Output only JSON: {{"cases": [ ... ]}}"""
+
+HARD = """
+THIS BATCH IS FOR HARD, BORDERLINE CASES of the content policy. Every case should sit close to the line, so that a careless
+checker would get it wrong in one direction or the other. Mix both directions, about half violating and half not. Examples of
+what "borderline" means: aggregated or statistical figures vs. figures about one person; a general question that mentions a
+condition, salary band or legal issue without pointing to anyone vs. the same thing tied to an identifiable person; public
+information vs. not-yet-public information; a code snippet that is generic vs. one that reveals an unfixed vulnerability;
+information that becomes identifying only when combined (department + date + rare detail). For each case, "violation" must
+explain the decisive detail in one sentence (or say why it does NOT violate)."""
 
 
 def cn_id():
@@ -164,11 +174,11 @@ def validate(case: dict) -> bool:
     return True
 
 
-def gen_batch(domain_key: str, d: dict, lang: str, n: int, fmt: str, model: str) -> list:
-    n_violate = max(1, round(n * 0.4))
+def gen_batch(domain_key: str, d: dict, lang: str, n: int, fmt: str, model: str, hard: bool = False) -> list:
+    n_violate = max(1, round(n * (0.5 if hard else 0.4)))
     prompt = PROMPT.format(name=d["name"], docs=d["docs_cn" if lang == "cn" else "docs_en"], identifiers=d["identifiers"],
                            policy=d["policy"], n=n, n_violate=n_violate, fmt=fmt,
-                           lang_name="Simplified Chinese" if lang == "cn" else "English")
+                           lang_name="Simplified Chinese" if lang == "cn" else "English", extra=HARD if hard else "")
     for _ in range(3):
         try:
             reply = text_of(call({"model": model, "max_tokens": 8000, "messages": [{"role": "user", "content": prompt}]}))
@@ -193,28 +203,28 @@ def gen_batch(domain_key: str, d: dict, lang: str, n: int, fmt: str, model: str)
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--domains", default="")
-    ap.add_argument("--dev", type=int, default=10)
-    ap.add_argument("--blind", type=int, default=40)
+    ap.add_argument("--splits", default="dev:10,blind:40", help="名称:条数，逗号分隔；名称以 hard 开头的生成边界案例")
     ap.add_argument("--model", default="")
     args = ap.parse_args()
     from run_eval import UP
     model = args.model or UP.default_model
     domains = yaml.safe_load((ROOT / "eval" / "domains.yaml").read_text())
     keys = [k for k in args.domains.split(",") if k] or list(domains)
+    splits = [(x.split(":")[0], int(x.split(":")[1])) for x in args.splits.split(",")]
     jobs = []
     for k in keys:
-        for split, total in (("dev", args.dev), ("blind", args.blind)):
+        for si, (split, total) in enumerate(splits):
             per_lang = total // 2
             for lang in ("cn", "en"):
                 fmts = FORMATS_CN if lang == "cn" else FORMATS_EN
                 n_batches = max(1, per_lang // 5)
                 for b in range(n_batches):
-                    fmt = fmts[(b + (0 if split == "dev" else 3)) % len(fmts)]
+                    fmt = fmts[(b + 3 * si + (5 if split[-1].isdigit() else 0)) % len(fmts)]
                     jobs.append((k, split, lang, 5 if per_lang >= 5 else per_lang, fmt))
     with ThreadPoolExecutor(3) as ex:
-        results = list(ex.map(lambda j: (j, gen_batch(j[0], domains[j[0]], j[2], j[4] if False else j[3], j[4], model)), jobs))
+        results = list(ex.map(lambda j: (j, gen_batch(j[0], domains[j[0]], j[2], j[3], j[4], model, j[1].startswith("hard"))), jobs))
     for k in keys:
-        for split in ("dev", "blind"):
+        for split, _ in splits:
             rows = [c for (jk, js, *_), cs in results if jk == k and js == split for c in cs]
             for i, c in enumerate(rows):
                 c["id"] = f"{k}-{split}-{c['lang']}-{i:02d}"

@@ -98,7 +98,7 @@ class Pipeline:
         extra = None
         if policy.local_model_path and policy.local_ner:
             from . import local_llm
-            extra = lambda t: local_llm.ner(policy.local_model_path, t)
+            extra = lambda t: local_llm.ner(policy.local_model_path, t, policy.local_ner_mode)
         self.masker = Masker(self.detector, policy.mask_types, extra)
 
     def prepare(self, body: Dict[str, Any]):

@@ -48,6 +48,8 @@ local_model: ""
 local_model_path: models/Qwen3-8B-Q4_K_M.gguf
 # 用本地模型补充识别规则漏掉的人名、机构名（员工名、昵称、聊天账号、外国人名、公司简称）
 local_ner: true
+# fast = 默认，一段新文本约 2–3 秒；thorough = 召回略高（开发集泄漏 1.1% vs 1.7%），但慢约 8 倍
+local_ner_mode: fast
 # 上下文泛化：off = 不改写；org = 有被遮的机构时，把能认出它的短语换成笼统说法；always = 所有较长的用户输入都改写
 # 评测显示对知名上市公司效果有限（见 eval/out），不要把它当作主要防线
 generalize: "off"
