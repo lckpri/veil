@@ -255,3 +255,28 @@ def test_generic_rules_no_false_positive(text):
     bad = {"HOST", "ACCOUNT", "ID_NO", "SECRET", "EMAIL"}
     got = [(s.type, s.value) for s in Detector().detect(text) if s.type in bad]
     assert not got, got
+
+
+def test_content_cascade_logic(monkeypatch):
+    """两级检查的组合逻辑（不跑模型）。"""
+    from veil import local_llm as L
+    cases = [
+        (False, None, False, False),   # 快速放行 → 放行，不调复核
+        (True, True, True, False),     # 两级都说违规 → 拦截
+        (True, False, False, True),    # 复核推翻 → 不确定
+    ]
+    for fast_v, deep_v, want_block, want_unc in cases:
+        called = []
+        monkeypatch.setattr(L, "classify_fast", lambda *a, v=fast_v: {**L._EMPTY, "violates": v, "reason": "x"})
+        monkeypatch.setattr(L, "classify_think", lambda *a, v=deep_v: called.append(1) or {**L._EMPTY, "violates": bool(v)})
+        r = L.classify_content("m", "1. 不得发送诊断", "文本")
+        assert r["violates"] == want_block and bool(r.get("uncertain")) == want_unc
+        assert bool(called) == fast_v
+
+
+def test_policy_parts_and_quote_check():
+    from veil.local_llm import _policy_parts, _quote_ok
+    items, allowed = _policy_parts("以下内容不得发送：\n1. 诊断；\n2. 薪资。\n不含具体个人的可以发送。")
+    assert items == ["诊断；", "薪资。"] and "可以发送" in allowed
+    assert _quote_ok("被诊断为 2 型糖尿病", "患者[PERSON_1]，被诊断为2型糖尿病，已用药")
+    assert not _quote_ok("HIV 阳性", "季度共筛查 4812 人次")

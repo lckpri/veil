@@ -59,6 +59,10 @@ generalize: "off"
 sensitive_content: ""
 # 违反上一条时：local = 由本机模型回答（没有本机模型则拒绝）；block = 直接拒绝
 sensitive_action: local
+# 判断方式：cascade = 先快速检查（约 2 秒），疑似违规的再用思考模式复核（约 30 秒）；fast = 只做快速检查（多拦）；think = 都用思考模式（慢）
+sensitive_method: cascade
+# 本机模型认为处在边界上、拿不准时：warn = 放行但记入审计日志并提示；local / block 同上
+sensitive_uncertain: warn
 
 # 机构自有字典：每行 "文本,类型"。最可靠的识别来源。
 dictionary_file: dictionary.csv

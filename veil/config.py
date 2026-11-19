@@ -32,6 +32,8 @@ class Policy:
     generalize: str = "off"      # off | org（含机构占位符时改写上下文） | always
     sensitive_content: str = ""  # 用大白话写的"哪些内容不得出网"，由本机模型执行
     sensitive_action: str = "local"  # 违反上一条时：local（本机模型回答，没有本机模型则拒绝） | block
+    sensitive_method: str = "cascade"  # cascade（快速检查 + 对疑似违规用思考模式复核）| fast | think
+    sensitive_uncertain: str = "warn"  # 模型认为处在边界上时：warn（放行，记日志并在响应头提示） | local | block
     dictionary: Dict[str, str] = field(default_factory=dict)
 
 
@@ -70,6 +72,17 @@ class Upstream:
     @property
     def ready(self) -> bool:
         return bool(self.base_url and self.token)
+
+
+def load_openai_upstream() -> Upstream:
+    """OpenAI 兼容上游（如自家的模型 API）：VEIL_OPENAI_URL（到 /v1 之前的部分）和 VEIL_OPENAI_KEY。
+    没配置时退回到 Anthropic 上游的地址和密钥（很多中转同时支持两种格式）。"""
+    url = os.environ.get("VEIL_OPENAI_URL")
+    key = os.environ.get("VEIL_OPENAI_KEY")
+    if url:
+        return Upstream(url.rstrip("/").removesuffix("/v1"), key or "", "bearer", os.environ.get("VEIL_OPENAI_MODEL", ""))
+    up = load_upstream()
+    return Upstream(up.base_url, key or up.token, "bearer", os.environ.get("VEIL_OPENAI_MODEL", up.default_model))
 
 
 def load_upstream() -> Upstream:

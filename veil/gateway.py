@@ -27,6 +27,7 @@ class Decision:
     sources: Dict[str, int] = field(default_factory=dict)
     generalized: bool = False
     content_check: Optional[Dict[str, Any]] = None
+    warning: str = ""
 
 
 # ---------- 遍历 ----------
@@ -89,6 +90,31 @@ def request_texts(body: Dict[str, Any]) -> List[str]:
     return texts
 
 
+class AnthropicFormat:
+    """Anthropic Messages 格式：请求里有哪些文本、怎么替换、提示说明加在哪。"""
+    name = "anthropic"
+
+    @staticmethod
+    def map_request(body, fn, binary):
+        return _map_request(body, fn, binary)
+
+    @staticmethod
+    def user_texts(body):
+        return user_texts(body)
+
+    @staticmethod
+    def add_note(body):
+        body["system"] = _prepend_note(body.get("system"))
+        return body
+
+    @staticmethod
+    def map_user_messages(body, fn):
+        body = dict(body)
+        body["messages"] = [{**m, "content": _map_content(m.get("content", ""), fn, [])} if m.get("role") == "user" else m
+                            for m in body.get("messages", [])]
+        return body
+
+
 # ---------- 请求 ----------
 
 class Pipeline:
@@ -101,9 +127,11 @@ class Pipeline:
             extra = lambda t: local_llm.ner(policy.local_model_path, t, policy.local_ner_mode)
         self.masker = Masker(self.detector, policy.mask_types, extra)
 
-    def prepare(self, body: Dict[str, Any]):
-        """返回 (出网请求体, vault, decision)。action != api 时出网请求体为 None。"""
-        texts = request_texts(body)
+    def prepare(self, body: Dict[str, Any], fmt=AnthropicFormat):
+        """返回 (出网请求体, vault, decision)。action != api 时出网请求体为 None。
+        fmt：请求格式适配器（AnthropicFormat 或 openai_fmt.OpenAIFormat）。"""
+        texts: List[str] = []
+        fmt.map_request(body, lambda s: texts.append(s) or s, [])
         joined = "\n".join(texts)
         vault = Vault()
         try:
@@ -119,18 +147,23 @@ class Pipeline:
 
         hit = [m for m in self.policy.local_only_markers if m.lower() in joined.lower()]
         binary: List[str] = []
-        masked = _map_request(body, lambda s: self.masker.apply(s, vault), binary)
+        masked = fmt.map_request(body, lambda s: self.masker.apply(s, vault), binary)
         content = None
         if not hit and self.policy.sensitive_content and self.policy.local_model_path:
             # 看脱敏后的文字：标识符已经换成占位符，模型只需判断"内容"本身，不会因为出现姓名、证件号就误拦
             from . import local_llm
-            content = local_llm.classify_content(self.policy.local_model_path, self.policy.sensitive_content, user_texts(masked))
+            content = local_llm.classify_content(self.policy.local_model_path, self.policy.sensitive_content,
+                                                fmt.user_texts(masked), self.policy.sensitive_method)
             dec.content_check = content
         if hit:
             dec.action, dec.reason = "local", f"含密级标记：{', '.join(hit)}"
-        elif content and content.get("violates"):
-            dec.action = "block" if self.policy.sensitive_action == "block" else "local"
-            dec.reason = f"含不得出网的内容（{content.get('category') or '敏感内容'}）：{content.get('reason', '')}"
+        elif content and (content.get("violates") or (content.get("uncertain") and self.policy.sensitive_uncertain != "warn")):
+            act = self.policy.sensitive_action if content.get("violates") else self.policy.sensitive_uncertain
+            dec.action = "block" if act == "block" else "local"
+            kind = "含不得出网的内容" if content.get("violates") else "可能含不得出网的内容"
+            dec.reason = f"{kind}（{content.get('category') or '敏感内容'}）：{content.get('reason', '')}"
+        elif content and content.get("uncertain"):
+            dec.warning = f"可能含不得出网的内容（{content.get('category')}），已放行并记录"
         elif len(vault.to_ph) > self.policy.max_entities_for_api:
             dec.action, dec.reason = "local", f"敏感实体 {len(vault.to_ph)} 个，超过上限 {self.policy.max_entities_for_api}"
         elif binary and self.policy.binary_content != "allow":
@@ -142,25 +175,20 @@ class Pipeline:
             return None, vault, dec
 
         if self.policy.local_model_path and self.policy.generalize != "off":
-            masked = self._generalize(masked)
+            masked = self._generalize(masked, fmt)
             dec.generalized = True
         if vault.to_ph:
-            masked["system"] = _prepend_note(masked.get("system"))
+            masked = fmt.add_note(masked)
         return masked, vault, dec
 
-    def _generalize(self, body: Dict[str, Any]) -> Dict[str, Any]:
+    def _generalize(self, body: Dict[str, Any], fmt=AnthropicFormat) -> Dict[str, Any]:
         """把可能让人认出被遮实体的上下文改写得笼统一些。只改用户输入，不改模型自己之前的回复。"""
         from . import local_llm
 
         mode = self.policy.generalize
         need = (lambda s: len(s) > 40) if mode == "always" else (lambda s: "[ORG_" in s or "[CUSTOMER_" in s)
         fn = lambda s: local_llm.generalize(self.policy.local_model_path, s) if need(s) else s
-        body = dict(body)
-        body["messages"] = [
-            {**m, "content": _map_content(m.get("content", ""), fn, [])} if m.get("role") == "user" else m
-            for m in body.get("messages", [])
-        ]
-        return body
+        return fmt.map_user_messages(body, fn)
 
 
 def _prepend_note(system: Any) -> Any:
@@ -232,9 +260,9 @@ class StreamTransformer:
         return [(event, data)]
 
 
-def preview(pipeline: Pipeline, body: Dict[str, Any]) -> Dict[str, Any]:
+def preview(pipeline: Pipeline, body: Dict[str, Any], fmt=AnthropicFormat) -> Dict[str, Any]:
     """给合规人员看：这次请求出网时长什么样。不调用上游。"""
-    masked, vault, dec = pipeline.prepare(body)
+    masked, vault, dec = pipeline.prepare(body, fmt)
     return {
         "action": dec.action,
         "reason": dec.reason,

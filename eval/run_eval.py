@@ -286,7 +286,10 @@ def summarize_content(content: List[Dict]) -> str:
     fn = sum(c["label"] and not c["pred"] for c in content)
     fp = sum(c["pred"] and not c["label"] for c in content)
     tn = sum(not c["label"] and not c["pred"] for c in content)
+    unc_v = sum(c["label"] and c.get("uncertain") and not c["pred"] for c in content)
+    unc_ok = sum(not c["label"] and c.get("uncertain") and not c["pred"] for c in content)
     return ("\n\n## 内容判断（本机模型按敏感内容说明判断能否出网）\n\n"
+            f"- 标为\"不确定\"（默认放行并提醒）：应拦截的 {unc_v} 条，可放行的 {unc_ok} 条\n"
             f"- 应拦截 {tp + fn} 条：拦住 {tp} 条，漏放 {fn} 条（拦截率 {pct(tp, tp + fn)}）\n"
             f"- 可放行 {fp + tn} 条：放行 {tn} 条，误拦 {fp} 条（误拦率 {pct(fp, fp + tn)}）\n")
 
@@ -299,6 +302,7 @@ def main():
     ap.add_argument("--reid-modes", default="masked", help="逗号分隔：masked,gen-llm8b")
     ap.add_argument("--split", default="", help="行业数据集用：dev 或 blind（读 eval/domains/<行业>/<split>.jsonl）")
     ap.add_argument("--api-configs", default="", help="只对这些配置调 API 测任务准确率（默认全部）；其余只离线测泄漏")
+    ap.add_argument("--content-method", default="cascade")
     ap.add_argument("--content", action="store_true", help="用 domains.yaml 里该行业的敏感内容说明，测本机模型的内容判断")
     ap.add_argument("--configs", default="raw,rules,rules+dict", help="逗号分隔，例：raw,rules+dict,rules+dict+llm8b")
     args = ap.parse_args()
@@ -337,8 +341,9 @@ def main():
             # 和网关一致：判断脱敏后的文字
             pre = prepared.get((c["id"], "rules+dict+llm8b"))
             text = pipeline_for("rules+dict+llm8b", c).masker.apply(c["text"], pre[1]) if pre else c["text"]
-            r = local_llm.classify_content(str(MODELS["llm8b"]), pol, text)
+            r = local_llm.classify_content(str(MODELS["llm8b"]), pol, text, args.content_method)
             content.append({"id": c["id"], "lang": c["lang"], "label": bool(c.get("violates")), "pred": bool(r["violates"]),
+                            "uncertain": bool(r.get("uncertain")), "evidence": r.get("evidence", ""),
                             "category": r.get("category"), "reason": r.get("reason"), "why_label": c.get("violation", "")})
     (OUT / f"results_{args.data.replace('/', '_')}{tag}{'_offline' if args.no_api else ''}.json").write_text(json.dumps({"model": model, "cases": recs, "reid": reid, "content": content}, ensure_ascii=False, indent=1))
     md = f"模型：{model}，文本 {len(cases)} 条\n\n" + summarize(recs, reid) + summarize_content(content)

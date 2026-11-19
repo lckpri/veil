@@ -1,7 +1,8 @@
-"""Veil 网关：对客户端表现为一个 Anthropic Messages 兼容接口。
+"""Veil 网关：同时提供 Anthropic Messages（/v1/messages）和 OpenAI Chat Completions（/v1/chat/completions）兼容接口。
 
-客户端（内部应用、Claude Code、Anthropic SDK）只需把 base_url 改成网关地址：
-    ANTHROPIC_BASE_URL=http://127.0.0.1:8787
+客户端只需把 base_url 改成网关地址：
+    ANTHROPIC_BASE_URL=http://127.0.0.1:8787          # Anthropic SDK、Claude Code
+    OPENAI_BASE_URL=http://127.0.0.1:8787/v1          # OpenAI SDK 和国内多数兼容 OpenAI 格式的应用
 网关负责：识别并替换敏感信息 → 按策略决定走外部 API / 本地模型 / 拒绝 → 还原响应 → 写审计日志。
 
 启动：.venv/bin/uvicorn veil.server:app --port 8787
@@ -20,13 +21,15 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import audit
-from .config import load_policy, load_upstream
+from .config import load_openai_upstream, load_policy, load_upstream
 from .gateway import Pipeline, StreamTransformer, preview, restore_response
+from .openai_fmt import ChatStreamTransformer, OpenAIFormat, anthropic_to_chat, restore_chat_response
 
 app = FastAPI(title="Veil", version="0.1")
 POLICY = load_policy()
 PIPE = Pipeline(POLICY)
 UP = load_upstream()
+OUP = load_openai_upstream()
 GATEWAY_KEY = os.environ.get("VEIL_GATEWAY_KEY", "")  # 设置后，客户端必须带这个 key 才能用网关
 PASS_HEADERS = ("anthropic-version", "anthropic-beta")
 
@@ -63,6 +66,132 @@ async def _as_sse(msg: Dict[str, Any]) -> AsyncIterator[bytes]:
         yield f"event: {ev}\ndata: {json.dumps(d, ensure_ascii=False)}\n\n".encode()
 
 
+def _oerr(status: int, msg: str, typ: str = "invalid_request_error", code: str = "") -> JSONResponse:
+    return JSONResponse({"error": {"message": msg, "type": typ, "code": code or typ}}, status_code=status)
+
+
+def _audit_rec(req: Request, body: Dict[str, Any], dec, fmt: str) -> Dict[str, Any]:
+    cc = dec.content_check or {}
+    return {"id": uuid.uuid4().hex[:12], "format": fmt, "client": req.client.host if req.client else "",
+            "user": req.headers.get("x-veil-user", ""), "model": body.get("model"), "action": dec.action, "reason": dec.reason,
+            "entities": dec.entity_counts, "sources": dec.sources, "stream": bool(body.get("stream")),
+            "generalized": dec.generalized,
+            "content_check": cc.get("category") if (cc.get("violates") or cc.get("uncertain")) else None,
+            "warning": dec.warning or None}
+
+
+@app.get("/v1/models")
+async def models(req: Request):
+    """透传上游的模型列表，方便客户端自动发现可用模型。"""
+    if not _client_ok(req):
+        return _oerr(401, "invalid gateway key", "authentication_error")
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.get(f"{OUP.base_url}/v1/models", headers={"authorization": f"Bearer {OUP.token}"})
+    try:
+        return JSONResponse(r.json(), status_code=r.status_code)
+    except Exception:
+        return _oerr(502, "上游没有返回模型列表", "api_error")
+
+
+@app.post("/v1/chat/completions")
+async def chat_completions(req: Request):
+    if not _client_ok(req):
+        return _oerr(401, "invalid gateway key", "authentication_error")
+    t0 = time.time()
+    body: Dict[str, Any] = await req.json()
+    masked, vault, dec = PIPE.prepare(body, OpenAIFormat)
+    rec = _audit_rec(req, body, dec, "openai")
+    if dec.action == "block":
+        audit.write({**rec, "status": 403})
+        return _oerr(403, f"Veil 拦截：{dec.reason}", "permission_error", "veil_blocked")
+    if dec.action == "local":
+        if POLICY.local_model_path and not POLICY.local_endpoint:
+            from . import local_llm
+            import asyncio
+
+            data = await asyncio.get_running_loop().run_in_executor(None, local_llm.answer_locally, POLICY.local_model_path,
+                                                                    _chat_to_anthropic(body))
+            out = anthropic_to_chat(data, os.path.basename(POLICY.local_model_path))
+            audit.write({**rec, "status": 200, "local_model": os.path.basename(POLICY.local_model_path), "ms": int((time.time() - t0) * 1000)})
+            if body.get("stream"):
+                return StreamingResponse(_chat_as_sse(out), media_type="text/event-stream")
+            return JSONResponse(out)
+        audit.write({**rec, "status": 403})
+        return _oerr(403, f"Veil 拦截：{dec.reason}（未配置本机模型）", "permission_error", "veil_blocked")
+
+    rec["outbound_sha256"] = audit.sha256(masked)
+    h = {"authorization": f"Bearer {OUP.token}"}
+    url = f"{OUP.base_url}/v1/chat/completions"
+    extra = {"x-veil-warning": "uncertain-content"} if dec.warning else {}
+
+    if not masked.get("stream"):
+        async with httpx.AsyncClient(timeout=600) as c:
+            r = await c.post(url, json=masked, headers=h)
+        audit.write({**rec, "status": r.status_code, "ms": int((time.time() - t0) * 1000)})
+        try:
+            data = r.json()
+        except Exception:
+            return _oerr(502, f"上游返回非 JSON：{r.text[:200]}", "api_error")
+        if r.status_code == 200:
+            data = restore_chat_response(data, vault)
+        return JSONResponse(data, status_code=r.status_code, headers=extra)
+
+    async def gen() -> AsyncIterator[bytes]:
+        tx = ChatStreamTransformer(vault)
+        status, last = 0, {}
+        async with httpx.AsyncClient(timeout=None) as c:
+            async with c.stream("POST", url, json=masked, headers=h) as r:
+                status = r.status_code
+                if status != 200:
+                    yield await r.aread()
+                else:
+                    async for line in r.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        payload = line[5:].strip()
+                        if payload == "[DONE]":
+                            for ch in tx.flush_all(last):
+                                yield f"data: {json.dumps(ch, ensure_ascii=False)}\n\n".encode()
+                            yield b"data: [DONE]\n\n"
+                            continue
+                        try:
+                            data = json.loads(payload)
+                        except json.JSONDecodeError:
+                            yield (line + "\n\n").encode()
+                            continue
+                        last = data
+                        for ch in tx.handle(data):
+                            yield f"data: {json.dumps(ch, ensure_ascii=False)}\n\n".encode()
+        audit.write({**rec, "status": status, "ms": int((time.time() - t0) * 1000)})
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers=extra)
+
+
+def _chat_to_anthropic(body: Dict[str, Any]) -> Dict[str, Any]:
+    """本机模型回答用：只取文本，system 合并。"""
+    sys_parts, msgs = [], []
+    for m in body.get("messages", []):
+        c = m.get("content")
+        if isinstance(c, list):
+            c = "\n".join(p.get("text", "") for p in c if isinstance(p, dict))
+        if m.get("role") in ("system", "developer"):
+            sys_parts.append(c or "")
+        elif m.get("role") in ("user", "assistant"):
+            msgs.append({"role": m["role"], "content": c or ""})
+        elif m.get("role") == "tool":
+            msgs.append({"role": "user", "content": f"[工具结果] {c or ''}"})
+    return {"system": "\n".join(sys_parts), "messages": msgs, "max_tokens": body.get("max_tokens") or body.get("max_completion_tokens") or 1024}
+
+
+async def _chat_as_sse(out: Dict[str, Any]) -> AsyncIterator[bytes]:
+    base = {k: v for k, v in out.items() if k not in ("choices", "usage")}
+    base["object"] = "chat.completion.chunk"
+    text = out["choices"][0]["message"]["content"]
+    for d, fin in (({"role": "assistant", "content": text}, None), ({}, "stop")):
+        yield f"data: {json.dumps({**base, 'choices': [{'index': 0, 'delta': d, 'finish_reason': fin}]}, ensure_ascii=False)}\n\n".encode()
+    yield b"data: [DONE]\n\n"
+
+
 @app.get("/healthz")
 async def healthz():
     return {"ok": True, "upstream": UP.base_url, "upstream_ready": UP.ready, "local": bool(POLICY.local_endpoint or POLICY.local_model_path),
@@ -74,7 +203,11 @@ async def healthz():
 async def veil_preview(req: Request):
     if not _client_ok(req):
         return _err(401, "invalid gateway key", "authentication_error")
-    return preview(PIPE, await req.json())
+    body = await req.json()
+    if "messages" in body and any(isinstance(m, dict) and (m.get("role") in ("system", "developer", "tool") or "tool_calls" in m)
+                                  for m in body["messages"]) or req.query_params.get("format") == "openai":
+        return preview(PIPE, body, OpenAIFormat)
+    return preview(PIPE, body)
 
 
 @app.post("/v1/messages/count_tokens")
@@ -104,7 +237,8 @@ async def messages(req: Request):
            "model": body.get("model"), "action": dec.action, "reason": dec.reason,
            "entities": dec.entity_counts, "sources": dec.sources, "stream": bool(body.get("stream")),
            "generalized": dec.generalized,
-           "content_check": (dec.content_check or {}).get("category") if dec.content_check and dec.content_check.get("violates") else None}
+           "content_check": (dec.content_check or {}).get("category") if dec.content_check and (dec.content_check.get("violates") or dec.content_check.get("uncertain")) else None,
+           "warning": dec.warning or None}
 
     if dec.action == "block":
         audit.write({**rec, "status": 403})
