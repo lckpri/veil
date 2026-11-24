@@ -250,13 +250,28 @@ def _junk(t: str, typ: str) -> bool:
 NER_CHUNK_SIZES = (400, 200)  # 两种切块各跑一遍取并集：小模型单次召回不稳，两遍能多找回不少名字，代价是延迟翻倍
 
 
+def _ner_key(path: str, text: str, mode: str) -> str:
+    compact = mode != "thorough"
+    return hashlib.sha256((path + "\0ner\0" + _ver(NER_COMPACT_SYSTEM if compact else NER_SYSTEM, str(NER_CHUNK_SIZES), mode)
+                           + "\0" + text).encode()).hexdigest()
+
+
+def ner_cached(path: str, text: str, mode: str = "fast") -> bool:
+    """这段文字之前识别过吗（多轮对话里重发的历史消息通常都识别过）。"""
+    key = _ner_key(path, text, mode)
+    if key in _NER_CACHE:
+        return True
+    disk = _disk()
+    return bool(disk is not None and disk.execute("SELECT 1 FROM c WHERE k=?", (key,)).fetchone())
+
+
 def ner(path: str, text: str, mode: str = "fast") -> List[Tuple[str, str]]:
     """返回 [(原文片段, 类型)]，只保留确实出现在原文里的片段。
     fast：紧凑输出格式，单段文本约 2–3 秒；thorough：完整格式，召回略高，慢约 8 倍。"""
     compact = mode != "thorough"
     if not text.strip():
         return []
-    key = hashlib.sha256((path + "\0ner\0" + _ver(NER_COMPACT_SYSTEM if compact else NER_SYSTEM, str(NER_CHUNK_SIZES), mode) + "\0" + text).encode()).hexdigest()
+    key = _ner_key(path, text, mode)
 
     def run():
         found: List[Tuple[str, str]] = []

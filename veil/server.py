@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import audit
 from .config import load_openai_upstream, load_policy, load_upstream
-from .gateway import Pipeline, StreamTransformer, preview, restore_response
+from .gateway import AnthropicFormat, Pipeline, StreamTransformer, preview, restore_response
 from .openai_fmt import ChatStreamTransformer, OpenAIFormat, anthropic_to_chat, restore_chat_response
 
 app = FastAPI(title="Veil", version="0.1")
@@ -66,6 +66,14 @@ async def _as_sse(msg: Dict[str, Any]) -> AsyncIterator[bytes]:
         yield f"event: {ev}\ndata: {json.dumps(d, ensure_ascii=False)}\n\n".encode()
 
 
+async def _prepare(body, fmt=None):
+    """识别和内容检查可能要几秒到几十秒（本机模型），放到线程池里跑，不阻塞其他请求和健康检查。
+    本机模型同一时间只处理一个请求（local_llm 里有锁），其余请求排队。"""
+    import asyncio
+
+    return await asyncio.get_running_loop().run_in_executor(None, PIPE.prepare, body, fmt or AnthropicFormat)
+
+
 def _oerr(status: int, msg: str, typ: str = "invalid_request_error", code: str = "") -> JSONResponse:
     return JSONResponse({"error": {"message": msg, "type": typ, "code": code or typ}}, status_code=status)
 
@@ -99,7 +107,7 @@ async def chat_completions(req: Request):
         return _oerr(401, "invalid gateway key", "authentication_error")
     t0 = time.time()
     body: Dict[str, Any] = await req.json()
-    masked, vault, dec = PIPE.prepare(body, OpenAIFormat)
+    masked, vault, dec = await _prepare(body, OpenAIFormat)
     rec = _audit_rec(req, body, dec, "openai")
     if dec.action == "block":
         audit.write({**rec, "status": 403})
@@ -127,17 +135,17 @@ async def chat_completions(req: Request):
     if not masked.get("stream"):
         async with httpx.AsyncClient(timeout=600) as c:
             r = await c.post(url, json=masked, headers=h)
-        audit.write({**rec, "status": r.status_code, "ms": int((time.time() - t0) * 1000)})
+        audit.write({**rec, "status": r.status_code, "ms": int((time.time() - t0) * 1000), "withheld": vault.withheld or None})
         try:
             data = r.json()
         except Exception:
             return _oerr(502, f"上游返回非 JSON：{r.text[:200]}", "api_error")
         if r.status_code == 200:
-            data = restore_chat_response(data, vault)
+            data = restore_chat_response(data, vault, POLICY.tool_policy())
         return JSONResponse(data, status_code=r.status_code, headers=extra)
 
     async def gen() -> AsyncIterator[bytes]:
-        tx = ChatStreamTransformer(vault)
+        tx = ChatStreamTransformer(vault, POLICY.tool_policy())
         status, last = 0, {}
         async with httpx.AsyncClient(timeout=None) as c:
             async with c.stream("POST", url, json=masked, headers=h) as r:
@@ -162,7 +170,7 @@ async def chat_completions(req: Request):
                         last = data
                         for ch in tx.handle(data):
                             yield f"data: {json.dumps(ch, ensure_ascii=False)}\n\n".encode()
-        audit.write({**rec, "status": status, "ms": int((time.time() - t0) * 1000)})
+        audit.write({**rec, "status": status, "ms": int((time.time() - t0) * 1000), "withheld": vault.withheld or None})
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers=extra)
 
@@ -201,13 +209,17 @@ async def healthz():
 
 @app.post("/v1/veil/preview")
 async def veil_preview(req: Request):
+    """给合规人员看：这次请求出网时长什么样。不调用上游。?format=openai 或请求里有 system/tool 角色时按 OpenAI 格式处理。"""
+    import asyncio
+
     if not _client_ok(req):
         return _err(401, "invalid gateway key", "authentication_error")
     body = await req.json()
-    if "messages" in body and any(isinstance(m, dict) and (m.get("role") in ("system", "developer", "tool") or "tool_calls" in m)
-                                  for m in body["messages"]) or req.query_params.get("format") == "openai":
-        return preview(PIPE, body, OpenAIFormat)
-    return preview(PIPE, body)
+    msgs = body.get("messages", []) if isinstance(body, dict) else []
+    is_openai = req.query_params.get("format") == "openai" or any(
+        isinstance(m, dict) and (m.get("role") in ("system", "developer", "tool") or "tool_calls" in m) for m in msgs)
+    fmt = OpenAIFormat if is_openai else AnthropicFormat
+    return await asyncio.get_running_loop().run_in_executor(None, preview, PIPE, body, fmt)
 
 
 @app.post("/v1/messages/count_tokens")
@@ -215,7 +227,7 @@ async def count_tokens(req: Request):
     if not _client_ok(req):
         return _err(401, "invalid gateway key", "authentication_error")
     body = await req.json()
-    masked, _, dec = PIPE.prepare(body)
+    masked, _, dec = await _prepare(body)
     if dec.action != "api":
         return _err(403, f"Veil 拦截：{dec.reason}", "permission_error")
     base, h = _target(False)
@@ -232,7 +244,7 @@ async def messages(req: Request):
     rid = uuid.uuid4().hex[:12]
     t0 = time.time()
     body: Dict[str, Any] = await req.json()
-    masked, vault, dec = PIPE.prepare(body)
+    masked, vault, dec = await _prepare(body)
     rec = {"id": rid, "client": req.client.host if req.client else "", "user": req.headers.get("x-veil-user", ""),
            "model": body.get("model"), "action": dec.action, "reason": dec.reason,
            "entities": dec.entity_counts, "sources": dec.sources, "stream": bool(body.get("stream")),
@@ -266,17 +278,17 @@ async def messages(req: Request):
     if not outbound.get("stream"):
         async with httpx.AsyncClient(timeout=600) as c:
             r = await c.post(f"{base}/v1/messages", json=outbound, headers=h)
-        audit.write({**rec, "status": r.status_code, "ms": int((time.time() - t0) * 1000)})
+        audit.write({**rec, "status": r.status_code, "ms": int((time.time() - t0) * 1000), "withheld": vault.withheld or None})
         try:
             data = r.json()
         except Exception:
             return _err(502, f"上游返回非 JSON：{r.text[:200]}", "api_error")
         if r.status_code == 200 and not local:
-            data = restore_response(data, vault)
+            data = restore_response(data, vault, POLICY.tool_policy())
         return JSONResponse(data, status_code=r.status_code)
 
     async def gen() -> AsyncIterator[bytes]:
-        tx = StreamTransformer(vault if not local else type(vault)())
+        tx = StreamTransformer(vault if not local else type(vault)(), POLICY.tool_policy())
         status = 0
         async with httpx.AsyncClient(timeout=None) as c:
             async with c.stream("POST", f"{base}/v1/messages", json=outbound, headers=h) as r:
@@ -296,6 +308,6 @@ async def messages(req: Request):
                                 continue
                             for ev, d in tx.handle(event, data):
                                 yield f"event: {ev}\ndata: {json.dumps(d, ensure_ascii=False)}\n\n".encode()
-        audit.write({**rec, "status": status, "ms": int((time.time() - t0) * 1000)})
+        audit.write({**rec, "status": status, "ms": int((time.time() - t0) * 1000), "withheld": vault.withheld or None})
 
     return StreamingResponse(gen(), media_type="text/event-stream")

@@ -13,7 +13,8 @@ import copy
 import json
 from typing import Any, Callable, Dict, List
 
-from .mask import SYSTEM_NOTE, StreamRestorer, Vault, restore, restore_json_fragment
+from .mask import (DEFAULT_TOOL_POLICY, SYSTEM_NOTE, StreamRestorer, ToolRestorePolicy, Vault, restore,
+                   restore_tool_args_json)
 
 BINARY_PARTS = {"image_url", "input_image", "image", "input_audio", "file", "input_file"}
 USER_ROLES = {"system", "developer", "user", "tool", "function"}
@@ -107,7 +108,7 @@ class OpenAIFormat:
 
 # ---------- 响应 ----------
 
-def restore_chat_response(body: Dict[str, Any], vault: Vault) -> Dict[str, Any]:
+def restore_chat_response(body: Dict[str, Any], vault: Vault, tool_policy: ToolRestorePolicy = DEFAULT_TOOL_POLICY) -> Dict[str, Any]:
     if not vault.to_real:
         return body
     body = copy.deepcopy(body)
@@ -120,10 +121,10 @@ def restore_chat_response(body: Dict[str, Any], vault: Vault) -> Dict[str, Any]:
         for tc in msg.get("tool_calls") or []:
             fnc = tc.get("function") or {}
             if isinstance(fnc.get("arguments"), str):
-                fnc["arguments"] = restore_json_fragment(fnc["arguments"], vault)
+                fnc["arguments"] = restore_tool_args_json(fnc["arguments"], vault, fnc.get("name", ""), tool_policy)
         fc = msg.get("function_call")
         if isinstance(fc, dict) and isinstance(fc.get("arguments"), str):
-            fc["arguments"] = restore_json_fragment(fc["arguments"], vault)
+            fc["arguments"] = restore_tool_args_json(fc["arguments"], vault, fc.get("name", ""), tool_policy)
         if isinstance(msg.get("reasoning_content"), str):
             msg["reasoning_content"] = restore(msg["reasoning_content"], vault)
     return body
@@ -133,10 +134,12 @@ class ChatStreamTransformer:
     """逐个流式分片还原。占位符可能被切在两个分片之间，所以每个文本流各用一个 StreamRestorer 扣住尾巴。
     一个 choice 结束（finish_reason 出现）时，先把扣住的内容补发出去，再发结束分片。"""
 
-    def __init__(self, vault: Vault):
+    def __init__(self, vault: Vault, tool_policy: ToolRestorePolicy = DEFAULT_TOOL_POLICY):
         self.vault = vault
+        self.tool_policy = tool_policy
         self.text: Dict[tuple, StreamRestorer] = {}
-        self.args: Dict[tuple, StreamRestorer] = {}
+        self.args: Dict[tuple, list] = {}   # 工具参数攒齐后按安全规则还原，结束时一次发出
+        self.names: Dict[tuple, str] = {}
 
     def _r(self, table, key, json_mode):
         if key not in table:
@@ -156,8 +159,12 @@ class ChatStreamTransformer:
                     d[field] = self._r(self.text, (i, field), False).feed(d[field])
             for tc in d.get("tool_calls") or []:
                 fnc = tc.get("function") or {}
+                k = (i, tc.get("index", 0))
+                if fnc.get("name"):
+                    self.names[k] = fnc["name"]
                 if isinstance(fnc.get("arguments"), str):
-                    fnc["arguments"] = self._r(self.args, (i, tc.get("index", 0)), True).feed(fnc["arguments"])
+                    self.args.setdefault(k, []).append(fnc["arguments"])
+                    fnc["arguments"] = ""
             if ch.get("finish_reason"):
                 flush = self.flush_choice(i, chunk)
                 if flush:
@@ -174,11 +181,12 @@ class ChatStreamTransformer:
                     delta[field] = rest
                 del self.text[(ci, field)]
         calls = []
-        for (ci, ti), r in list(self.args.items()):
+        for (ci, ti), parts in list(self.args.items()):
             if ci == i:
-                rest = r.flush()
-                if rest:
-                    calls.append({"index": ti, "function": {"arguments": rest}})
+                full = "".join(parts)
+                if full:
+                    out = restore_tool_args_json(full, self.vault, self.names.get((ci, ti), ""), self.tool_policy)
+                    calls.append({"index": ti, "function": {"arguments": out}})
                 del self.args[(ci, ti)]
         if calls:
             delta["tool_calls"] = calls

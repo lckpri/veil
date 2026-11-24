@@ -50,6 +50,10 @@ local_model_path: models/Qwen3-8B-Q4_K_M.gguf
 local_ner: true
 # fast = 默认，一段新文本约 2–3 秒；thorough = 召回略高（开发集泄漏 1.1% vs 1.7%），但慢约 8 倍
 local_ner_mode: fast
+# 一次请求里没识别过的新文字超过这个长度（字符）时：block = 拒绝并说明；rules = 只用规则识别（漏检会多一些）
+# 本机 Mac 上 2 万字大约要 1–2 分钟；放到 GPU 服务器上可以调大
+local_ner_max_new_chars: 20000
+local_ner_overflow: block
 # 上下文泛化：off = 不改写；org = 有被遮的机构时，把能认出它的短语换成笼统说法；always = 所有较长的用户输入都改写
 # 评测显示对知名上市公司效果有限（见 eval/out），不要把它当作主要防线
 generalize: "off"
@@ -66,3 +70,9 @@ sensitive_uncertain: warn
 
 # 机构自有字典：每行 "文本,类型"。最可靠的识别来源。
 dictionary_file: dictionary.csv
+
+# 还原进工具参数的安全规则（防提示注入把真实值带出去）：
+# 文字回复全部还原；工具参数里如果出现网址，只有下列域名的网址才还原真实值，其他网址里的占位符原样保留。
+tool_url_hosts: []          # 例：["oa.example.gov.cn", ".intranet.example.com"]
+# 密码、令牌、验证码只还原进名字匹配这个正则的工具（留空 = 默认：login/auth/password/fill/type 等）
+tool_secret_pattern: ""

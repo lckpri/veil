@@ -28,6 +28,8 @@ class Policy:
     local_model: str = ""
     local_model_path: str = ""   # 本机 GGUF 模型文件；设置后启用本地识别 / 泛化 / 本地回答
     local_ner: bool = True       # 用本地模型补充识别人名、机构名
+    local_ner_max_new_chars: int = 20000  # 一次请求里没识别过的新文字超过这个长度时，见下一项
+    local_ner_overflow: str = "block"     # block = 拒绝并说明原因；rules = 只用规则（漏检会多一些，记入审计）
     local_ner_mode: str = "fast"  # fast（默认，单段约 2–3 秒）| thorough（召回略高，慢约 8 倍）
     generalize: str = "off"      # off | org（含机构占位符时改写上下文） | always
     sensitive_content: str = ""  # 用大白话写的"哪些内容不得出网"，由本机模型执行
@@ -35,6 +37,12 @@ class Policy:
     sensitive_method: str = "cascade"  # cascade（快速检查 + 对疑似违规用思考模式复核）| fast | think
     sensitive_uncertain: str = "warn"  # 模型认为处在边界上时：warn（放行，记日志并在响应头提示） | local | block
     dictionary: Dict[str, str] = field(default_factory=dict)
+    tool_url_hosts: List[str] = field(default_factory=list)  # 允许把真实值还原进这些域名的网址
+    tool_secret_pattern: str = ""  # 密码类占位符只还原进名字匹配这个正则的工具；留空用默认（login/auth/fill/type...）
+
+    def tool_policy(self):
+        from .mask import DEFAULT_TOOL_POLICY, ToolRestorePolicy
+        return ToolRestorePolicy(tuple(self.tool_url_hosts), self.tool_secret_pattern or DEFAULT_TOOL_POLICY.secret_tools)
 
 
 def load_policy(path: Optional[Path] = None) -> Policy:

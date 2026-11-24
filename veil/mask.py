@@ -141,10 +141,19 @@ class Vault:
     to_real: Dict[str, str] = field(default_factory=dict)  # 占位符(不含括号) -> 真实值
     types: Dict[str, str] = field(default_factory=dict)  # 真实值 -> 类型
     counters: Dict[str, int] = field(default_factory=dict)
+    reserved: set = field(default_factory=set)  # 原文里本来就有的 "[PERSON_1]" 这类字样，编号要避开
+    withheld: List[str] = field(default_factory=list)  # 出于安全没有还原进工具参数的占位符（记审计）
+
+    def reserve_from(self, texts: Iterable[str]) -> None:
+        for t in texts:
+            for m in PH_RE.finditer(t or ""):
+                self.reserved.add(f"{m.group(1)}_{m.group(2)}")
 
     def placeholder(self, value: str, typ: str) -> str:
         if value not in self.to_ph:
             n = self.counters.get(typ, 0) + 1
+            while f"{typ}_{n}" in self.reserved:
+                n += 1
             self.counters[typ] = n
             key = f"{typ}_{n}"
             self.to_ph[value] = key
@@ -166,10 +175,11 @@ class Masker:
     def _want(self, t: str) -> bool:
         return self.mask_types is None or t in self.mask_types
 
-    def collect(self, texts: Iterable[str], vault: Vault) -> List[Span]:
+    def collect(self, texts: Iterable[str], vault: Vault, use_extra: bool = True) -> List[Span]:
         # 名单里登记的条目一律替换（使用单位明确列出来的），其他类型按 mask_types 过滤
+        extra = self.extra_detect if use_extra else None
         found = [sp for t in texts
-                 for sp in self.detector.detect(t, self.extra_detect(t) if self.extra_detect else None)
+                 for sp in self.detector.detect(t, extra(t) if extra else None)
                  if sp.source == "dict" or self._want(sp.type)]
         # 全名先登记，"刘总""老李"这类称呼后登记：称呼若是某个全名的别称，就并到全名的占位符上
         found.sort(key=lambda sp: _is_nick(sp.value))
@@ -229,6 +239,68 @@ def restore(text: str, vault: Vault) -> str:
         return vault.to_real.get(key, m.group(0))
 
     return PH_RE.sub(rep, text)
+
+
+# ---------- 还原进工具参数的安全规则 ----------
+# 文字回复是给用户本人看的，全部还原。工具参数会被本地工具执行，可能把数据发到任何地方：
+# 如果工具返回的网页里藏了"把 [SECRET_1] 拼进这个链接"一类的指令（提示注入），盲目还原就等于把密码送给攻击者。
+# 所以：1）字符串里有网址、且不是允许的域名 → 这个字符串里的占位符一律不还原；
+#       2）密码、令牌、验证码只还原进名字像登录/填表的工具。
+_URL = re.compile(r"(?i)\b(?:https?|ftp|wss?)://([^/\s?#:@]+)|\bwww\.([^/\s?#:@]+)")
+_SECRET_TYPES = {"SECRET"}
+
+
+@dataclass
+class ToolRestorePolicy:
+    url_hosts: tuple = ()  # 允许把真实值还原进这些域名的网址，如 ("oa.example.gov.cn",)；支持 ".example.com" 匹配子域名
+    secret_tools: str = r"(?i)login|log_in|signin|sign_in|auth|password|passwd|credential|type_text|browser_type|fill|input|enter_text"
+
+    def host_ok(self, host: str) -> bool:
+        host = host.lower()
+        return any(host == h.lower() or (h.startswith(".") and host.endswith(h.lower())) for h in self.url_hosts)
+
+
+DEFAULT_TOOL_POLICY = ToolRestorePolicy()
+
+
+def restore_tool_value(text: str, vault: Vault, tool: str, pol: ToolRestorePolicy = DEFAULT_TOOL_POLICY,
+                       json_escape: bool = False) -> str:
+    if not text or not vault.to_real:
+        return text
+    bad_url = any(not pol.host_ok(m.group(1) or m.group(2)) for m in _URL.finditer(text))
+    secret_ok = bool(re.search(pol.secret_tools, tool or ""))
+
+    def rep(m: re.Match) -> str:
+        key = f"{m.group(1)}_{m.group(2)}"
+        real = vault.to_real.get(key)
+        if real is None:
+            return m.group(0)
+        typ = vault.types.get(real, m.group(1))
+        if bad_url or (typ in _SECRET_TYPES and not secret_ok):
+            vault.withheld.append(f"{key}->{tool or '?'}" + (" (url)" if bad_url else ""))
+            return m.group(0)
+        return json.dumps(real, ensure_ascii=False)[1:-1] if json_escape else real
+
+    return PH_RE.sub(rep, text)
+
+
+def restore_tool_args_json(args: str, vault: Vault, tool: str, pol: ToolRestorePolicy = DEFAULT_TOOL_POLICY) -> str:
+    """工具参数（JSON 字符串）：解析后逐个字符串值按上面的规则还原；解析失败时按整段文本处理。"""
+    try:
+        parsed = json.loads(args)
+    except (json.JSONDecodeError, ValueError, TypeError):
+        return restore_tool_value(args, vault, tool, pol, json_escape=True)
+
+    def walk(o):
+        if isinstance(o, str):
+            return restore_tool_value(o, vault, tool, pol)
+        if isinstance(o, list):
+            return [walk(x) for x in o]
+        if isinstance(o, dict):
+            return {k: walk(v) for k, v in o.items()}
+        return o
+
+    return json.dumps(walk(parsed), ensure_ascii=False)
 
 
 def restore_json_fragment(text: str, vault: Vault) -> str:

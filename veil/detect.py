@@ -97,7 +97,7 @@ _ORG_SUFFIX = (
 # 机构名前面常见的连接词，用来切掉吸进来的前文
 _ORG_STOP = "与和向在由对从是的了把被给为及同跟据经将于自至该本我其该位家"
 _EN_ORG = (
-    r"\b(?:[A-Z][A-Za-z&'\-]+\s){0,3}[A-Z][A-Za-z&'\-]+,?\s"
+    r"\b(?:[A-Z][A-Za-z&'\-]{1,30}\s){0,3}[A-Z][A-Za-z&'\-]{1,30},?\s"
     r"(?:Co\.,?\s?Ltd\.?|Co\.|Inc\.?|Ltd\.?|LLC|LLP|L\.P\.|LP|Corp\.?|Corporation|PLC|plc|GmbH|AG|AB|SE|NV|BV|S\.A\.|Pty Ltd|Bank|Capital|Partners|Holdings|Group|Securities|Asset Management|Trust|Family Office|"
     r"Hospital|Clinic|Medical Center|Health System|Healthcare|Law Group|Law Firm|University|College)\b"
 )
@@ -487,9 +487,17 @@ def is_public_org(value: str) -> bool:
 
 def _resolve(spans: List[Span]) -> List[Span]:
     """重叠时：字典 > 校验 > 规则；同级取更长的。"""
+    import bisect
+
     spans.sort(key=lambda x: (_PRIORITY[x.source], -(x.end - x.start), x.start))
-    out: List[Span] = []
+    starts: List[int] = []  # 已选区间按起点排序（互不重叠，所以终点也有序）
+    chosen: List[Span] = []
     for sp in spans:
-        if all(sp.end <= o.start or sp.start >= o.end for o in out):
-            out.append(sp)
-    return sorted(out, key=lambda x: x.start)
+        i = bisect.bisect_left(starts, sp.start)
+        if i > 0 and chosen[i - 1].end > sp.start:
+            continue
+        if i < len(chosen) and chosen[i].start < sp.end:
+            continue
+        starts.insert(i, sp.start)
+        chosen.insert(i, sp)
+    return chosen

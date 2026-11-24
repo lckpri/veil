@@ -14,7 +14,8 @@ from typing import Any, Callable, Dict, List, Optional
 
 from .config import Policy
 from .detect import Detector
-from .mask import SYSTEM_NOTE, Masker, StreamRestorer, Vault, restore
+from .mask import (DEFAULT_TOOL_POLICY, SYSTEM_NOTE, Masker, StreamRestorer, ToolRestorePolicy, Vault, restore,
+                   restore_tool_args_json, restore_tool_value)
 
 BINARY_TYPES = {"image", "document"}
 
@@ -134,8 +135,20 @@ class Pipeline:
         fmt.map_request(body, lambda s: texts.append(s) or s, [])
         joined = "\n".join(texts)
         vault = Vault()
+        vault.reserve_from(texts)  # 原文里本来就写着 "[PERSON_1]" 的，新占位符换个编号，避免还原时张冠李戴
+        overflow_note, use_extra = "", True
+        if self.masker.extra_detect and self.policy.local_ner_max_new_chars:
+            from . import local_llm
+            new_chars = sum(len(t) for t in texts if t and not local_llm.ner_cached(self.policy.local_model_path, t, self.policy.local_ner_mode))
+            if new_chars > self.policy.local_ner_max_new_chars:
+                if self.policy.local_ner_overflow != "rules":
+                    return None, vault, Decision("block", reason=(
+                        f"新文本 {new_chars} 字，超过本机模型单次识别上限 {self.policy.local_ner_max_new_chars} 字，已拦截；"
+                        "请分段发送，或调整 local_ner_max_new_chars"))
+                overflow_note = f"新文本 {new_chars} 字超过本机识别上限，本次只用规则识别"
+                use_extra = False
         try:
-            spans = self.masker.collect(texts, vault)
+            spans = self.masker.collect(texts, vault, use_extra)
         except Exception as e:  # 本地识别出错：宁可拒绝也不降级放行
             return None, vault, Decision("block", reason=f"敏感信息识别失败（{type(e).__name__}），已拦截")
         counts: Dict[str, int] = {}
@@ -144,6 +157,8 @@ class Pipeline:
             counts[sp.type] = counts.get(sp.type, 0) + 1
             sources[sp.source] = sources.get(sp.source, 0) + 1
         dec = Decision("api", entity_counts=counts, sources=sources)
+        if overflow_note:
+            dec.warning = overflow_note
 
         hit = [m for m in self.policy.local_only_markers if m.lower() in joined.lower()]
         binary: List[str] = []
@@ -201,7 +216,7 @@ def _prepend_note(system: Any) -> Any:
 
 # ---------- 响应 ----------
 
-def restore_response(body: Dict[str, Any], vault: Vault) -> Dict[str, Any]:
+def restore_response(body: Dict[str, Any], vault: Vault, tool_policy: ToolRestorePolicy = DEFAULT_TOOL_POLICY) -> Dict[str, Any]:
     if not vault.to_real:
         return body
     body = copy.deepcopy(body)
@@ -209,17 +224,21 @@ def restore_response(body: Dict[str, Any], vault: Vault) -> Dict[str, Any]:
         if b.get("type") == "text":
             b["text"] = restore(b.get("text", ""), vault)
         elif b.get("type") == "tool_use":
-            b["input"] = _walk_strings(b.get("input", {}), lambda s: restore(s, vault))
+            name = b.get("name", "")
+            b["input"] = _walk_strings(b.get("input", {}), lambda s: restore_tool_value(s, vault, name, tool_policy))
     return body
 
 
 class StreamTransformer:
     """逐个 SSE 事件改写。返回要发给客户端的事件列表 [(event_name, data_dict)]。"""
 
-    def __init__(self, vault: Vault):
+    def __init__(self, vault: Vault, tool_policy: ToolRestorePolicy = DEFAULT_TOOL_POLICY):
         self.vault = vault
+        self.tool_policy = tool_policy
         self.restorers: Dict[int, StreamRestorer] = {}
         self.kinds: Dict[int, str] = {}
+        self.tool_buf: Dict[int, List[str]] = {}  # 工具参数先攒齐，结束时按安全规则还原后一次发出
+        self.tool_name: Dict[int, str] = {}
 
     def handle(self, event: str, data: Dict[str, Any]) -> List[tuple]:
         if not self.vault.to_real:
@@ -229,12 +248,18 @@ class StreamTransformer:
             idx = data["index"]
             kind = data.get("content_block", {}).get("type", "")
             self.kinds[idx] = kind
-            if kind in ("text", "tool_use"):
-                self.restorers[idx] = StreamRestorer(self.vault, json_mode=(kind == "tool_use"))
+            if kind == "text":
+                self.restorers[idx] = StreamRestorer(self.vault)
+            elif kind == "tool_use":
+                self.tool_buf[idx] = []
+                self.tool_name[idx] = data.get("content_block", {}).get("name", "")
             return [(event, data)]
         if t == "content_block_delta":
             idx = data["index"]
             d = data.get("delta", {})
+            if idx in self.tool_buf and d.get("type") == "input_json_delta":
+                self.tool_buf[idx].append(d.get("partial_json", ""))
+                return []
             r = self.restorers.get(idx)
             if r is None:
                 return [(event, data)]
@@ -249,6 +274,11 @@ class StreamTransformer:
             idx = data["index"]
             r = self.restorers.pop(idx, None)
             events = []
+            if idx in self.tool_buf:
+                full = "".join(self.tool_buf.pop(idx))
+                out = restore_tool_args_json(full, self.vault, self.tool_name.pop(idx, ""), self.tool_policy) if full else full
+                events.append(("content_block_delta", {"type": "content_block_delta", "index": idx,
+                                                       "delta": {"type": "input_json_delta", "partial_json": out}}))
             if r is not None:
                 rest = r.flush()
                 if rest:
