@@ -178,6 +178,8 @@ class Masker:
     def collect(self, texts: Iterable[str], vault: Vault, use_extra: bool = True) -> List[Span]:
         # 名单里登记的条目一律替换（使用单位明确列出来的），其他类型按 mask_types 过滤
         extra = self.extra_detect if use_extra else None
+        texts = list(texts)
+        joined = "\n".join(t for t in texts if t)
         found = [sp for t in texts
                  for sp in self.detector.detect(t, extra(t) if extra else None)
                  if sp.source == "dict" or self._want(sp.type)]
@@ -202,8 +204,8 @@ class Masker:
                 if len(owners.get(alias, ())) <= 1:
                     vault.to_ph[alias] = vault.to_ph[sp.value]
                     vault.types[alias] = sp.type
-                elif re.match(r"[A-Z][a-z]", alias) or len(alias) >= 2:
-                    vault.placeholder(alias, sp.type)  # 共用的姓：单独一个占位符，遮住但不混同
+                elif (re.match(r"[A-Z][a-z]", alias) or len(alias) >= 2) and alias in joined:
+                    vault.placeholder(alias, sp.type)  # 共用的姓：单独一个占位符，遮住但不混同（只给文中真出现的）
         return spans
 
     def apply(self, text: str, vault: Vault) -> str:

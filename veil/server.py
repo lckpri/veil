@@ -200,6 +200,90 @@ async def _chat_as_sse(out: Dict[str, Any]) -> AsyncIterator[bytes]:
     yield b"data: [DONE]\n\n"
 
 
+# ---------- 演示页（只在 VEIL_DEMO=1 时启用，生产环境不要开） ----------
+
+DEMO = os.environ.get("VEIL_DEMO") == "1"
+_DEMO_DIR = os.path.dirname(__file__)
+_DEMO_PIPES: Dict[str, Pipeline] = {}
+
+
+def _demo_pipe(domain: str, use_crm: bool, crm: list) -> Pipeline:
+    """演示用：按所选行业套上对应的敏感内容说明；名单只用这条示例自带的（模拟从 CRM 导出）。"""
+    import copy as _copy
+
+    data = json.load(open(os.path.join(_DEMO_DIR, "demo_data.json"), encoding="utf-8"))
+    pol = _copy.deepcopy(POLICY)
+    dom = data["domains"].get(domain)
+    pol.sensitive_content = dom["policy"] if dom else ""
+    pol.dictionary = {k: v for k, v in crm} if use_crm else {}
+    return Pipeline(pol)
+
+
+@app.get("/demo")
+async def demo_page():
+    if not DEMO:
+        return _oerr(404, "演示页未启用（设置 VEIL_DEMO=1）", "not_found")
+    from fastapi.responses import HTMLResponse
+
+    return HTMLResponse(open(os.path.join(_DEMO_DIR, "demo.html"), encoding="utf-8").read())
+
+
+@app.get("/demo/data")
+async def demo_data():
+    if not DEMO:
+        return _oerr(404, "演示页未启用", "not_found")
+    return JSONResponse(json.load(open(os.path.join(_DEMO_DIR, "demo_data.json"), encoding="utf-8")))
+
+
+@app.post("/demo/run")
+async def demo_run(req: Request):
+    """演示一次完整流程：脱敏 → 判断 → （可选）调用模型 → 还原。返回每一步，供页面展示。"""
+    import asyncio
+
+    if not DEMO:
+        return _oerr(404, "演示页未启用", "not_found")
+    if not _client_ok(req):
+        return _oerr(401, "invalid gateway key", "authentication_error")
+    p = await req.json()
+    text, task = str(p.get("text", ""))[:20000], str(p.get("task", "")).strip()
+    domain, call_model = p.get("domain", ""), bool(p.get("call_model"))
+    pipe = _demo_pipe(domain, bool(p.get("use_crm", True)), p.get("crm") or [])
+    content = f"{task}\n\n{text}" if task else text
+    body = {"model": OUP.default_model, "max_tokens": 600, "messages": [{"role": "user", "content": content}]}
+    t0 = time.time()
+    masked, vault, dec = await asyncio.get_running_loop().run_in_executor(None, pipe.prepare, body, OpenAIFormat)
+    t_check = time.time() - t0
+    cc = dec.content_check or {}
+    res = {"action": dec.action, "reason": dec.reason, "warning": dec.warning, "entities": dec.entity_counts,
+           "sources": dec.sources, "content_check": {k: cc.get(k) for k in ("violates", "uncertain", "category", "reason", "evidence", "stage")} if cc else None,
+           "outbound": masked["messages"][-1]["content"] if masked else None,
+           "mapping": [{"ph": f"[{k}]", "type": vault.types.get(v, ""), "real": v} for k, v in vault.to_real.items()],
+           "check_ms": int(t_check * 1000)}
+    if call_model and dec.action == "api":
+        t1 = time.time()
+        async with httpx.AsyncClient(timeout=120) as c:
+            r = await c.post(f"{OUP.base_url}/v1/chat/completions", json=masked, headers={"authorization": f"Bearer {OUP.token}"})
+        try:
+            data = r.json()
+            raw = data["choices"][0]["message"]["content"]
+            res["model_raw"] = raw
+            res["model_restored"] = restore_chat_response(data, vault, POLICY.tool_policy())["choices"][0]["message"]["content"]
+        except Exception:
+            res["model_error"] = f"上游返回 {r.status_code}：{r.text[:200]}"
+        res["model_ms"] = int((time.time() - t1) * 1000)
+    elif call_model and dec.action == "local" and POLICY.local_model_path:
+        from . import local_llm
+
+        t1 = time.time()
+        out = await asyncio.get_running_loop().run_in_executor(None, local_llm.answer_locally, POLICY.local_model_path,
+                                                                {"messages": [{"role": "user", "content": content}], "max_tokens": 600})
+        res["local_answer"] = out["content"][0]["text"]
+        res["model_ms"] = int((time.time() - t1) * 1000)
+    audit.write({"id": uuid.uuid4().hex[:12], "format": "demo", "action": dec.action, "entities": dec.entity_counts,
+                 "content_check": cc.get("category") if cc.get("violates") or cc.get("uncertain") else None})
+    return res
+
+
 @app.get("/healthz")
 async def healthz():
     return {"ok": True, "upstream": UP.base_url, "upstream_ready": UP.ready, "local": bool(POLICY.local_endpoint or POLICY.local_model_path),

@@ -163,7 +163,7 @@ RULES = [
     # "password to Xxx""guest pw Xxx""密码改成了 Xxx""API_KEY=xxx"
     ("SECRET", re.compile(r"(?i)(?:password|passwd|pwd|pw|passcode|密码|口令)\s*(?:(?:was\s+)?(?:reset|changed|set|updated)\s+)?(?:to|改成了?|改为|设为|设置为|重置为)\s*[:：]?\s*([^\s,，;；。、）)\u4e00-\u9fa5]{6,}?)(?=[.。]?(?:[\s,，;；。、）)\u4e00-\u9fa5]|$))"), "group1"),
     ("SECRET", re.compile(r"(?i)\b[A-Z0-9_]*(?:API[_-]?KEY|SECRET|TOKEN|PASSWORD|PASSWD|ACCESS[_-]?KEY)[A-Z0-9_]*\s*[=:]\s*[\"']?([^\s\"']{8,})"), "group1"),
-    ("SECRET", re.compile(r"(?i)(?:password|passwd|pwd|pw|passcode|密码|口令|secret|token|api key|apikey)(?:\s*(?:是|为|is|:|：|=))?\s*([^\s,，;；。、）)一-龥]{4,}?)(?=[.。]?(?:[\s,，;；。、）)一-龥]|$))"), "group1"),
+    ("SECRET", re.compile(r"(?i)(?:password|passwd|pwd|pw|passcode|密码|口令|secret|token|api key|apikey)(\s*(?:是|为|is|:|：|=))?\s*([^\s,，;；。、）)一-龥]{4,}?)(?=[.。]?(?:[\s,，;；。、）)一-龥]|$))"), "pw_after_word"),
     ("SECRET", re.compile(r"\b[a-z]{2,8}_(?:live|test|prod|svc|tok|key|sk|pat)_[A-Za-z0-9]{12,}\b"), None),
     # 账号+密码成对出现："账号 liuck 密码 xxx" 已由上面的规则处理；这里处理 "liuck / Abc#2026xy""user: lck, Qw9!kLm2" 这类
     ("SECRET", re.compile(r"(?i)(?:账号|帐号|用户名|用户|登录名|工号|user(?:name)?|login|id)\s*[:：=]?\s*[\w.\-@]{2,40}\s*(?:[/／|]|[,，;；]\s*|\s+)\s*([^\s/／|,，;；。、]{6,64})"), "cred"),
@@ -263,7 +263,7 @@ _ORG_GENERIC = {"银行", "商业银行", "证券", "基金", "保险", "信托"
 # "补办银行卡""希望银行尽快"这类：后缀前面是动词，不是机构
 _ORG_BAD_CORE_END = ("希望", "要求", "补办", "尽快", "通知", "联系", "告知", "前往", "办理", "致电", "拨打", "到", "去", "向", "请", "让", "由")
 _ORG_BAD_NEXT = "卡账户网柜客流转"
-_NOT_NAME = {"客户经理", "总经理", "副总", "部门", "项目", "理财", "大堂", "本人", "对方", "该客户", "我们"}
+_NOT_NAME = {"客户经理", "总经理", "副总", "部门", "项目", "理财", "大堂", "本人", "对方", "该客户", "我们", "高级", "资深", "初级", "中级", "首席", "助理", "实习", "主管", "主治", "副主任", "主任", "总工", "高工", "专职", "兼职", "值班", "责任", "管床", "主刀", "执业", "注册", "骨干", "全职", "正式", "临时", "外包", "驻场", "项目经理", "产品经理", "高管", "董事", "监事", "司机", "保安", "前台", "柜员", "客户", "用户", "同事", "领导", "上级", "下属", "对方", "家属", "患者", "病人", "孩子", "老人", "女儿", "儿子"}
 
 
 _ORG_LEAD = re.compile(
@@ -432,6 +432,11 @@ class Detector:
                         continue
                     if check != "cred" and not _LOGIN_INTENT.search(text):
                         continue
+                elif check == "pw_after_word":
+                    s, e = m.start(2), m.end(2)
+                    # 有"是 / : / ="这类分隔时照单全收；没有分隔（"password wrong""password goes"）时，后面得像个密码才算
+                    if not m.group(1) and not _looks_like_password(text[s:e]):
+                        continue
                 elif check == "iban":
                     if not iban_ok(m.group(0)):
                         continue
@@ -439,6 +444,9 @@ class Detector:
                 elif check == "luhn":
                     digits = re.sub(r"\D", "", m.group(0))
                     if not (13 <= len(digits) <= 19 and luhn_ok(digits)):
+                        continue
+                    # "+86 139 5521 0937" 是带区号的手机号，碰巧也能通过 Luhn 校验
+                    if text[max(0, s - 1):s] == "+" or re.fullmatch(r"861[3-9]\d{9}", digits):
                         continue
                     src = "checksum"
                 elif check == "cn_org":

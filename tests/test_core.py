@@ -334,3 +334,13 @@ def test_local_ner_budget(monkeypatch):
     out, v, d = p.prepare(big)
     assert d.action == "api" and "只用规则" in d.warning and not calls and "张伟" in v.to_ph
     assert p.masker.extra_detect is not None  # 下一个请求恢复本机识别
+
+
+def test_transient_model_errors_not_cached():
+    from veil.local_llm import _LRU
+    c, n = _LRU(), []
+    def fail():
+        n.append(1)
+        return {"error": "RuntimeError"}
+    c.get_or("k", fail); c.get_or("k", fail)
+    assert len(n) == 2 and "k" not in c

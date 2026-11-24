@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Veil 演示</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5d6677; --line: #e2e5ea;
+  --accent: #2f5bd3; --accent-text: #ffffff;
+  --ok: #1f7a4d; --ok-bg: #e6f4ec; --warn: #8a5a00; --warn-bg: #fdf2dc; --bad: #b42318; --bad-bg: #fde8e6; --local: #5b3cc4; --local-bg: #eee9fb;
+  --m-person: #fde2c8; --m-org: #d7e6ff; --m-num: #e3f0d5; --m-secret: #fbd5d5; --m-other: #ece3f7; --ph: #eef1f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151b; --panel: #1b2029; --text: #e6e9ef; --muted: #9aa3b2; --line: #2c3340;
+    --accent: #7a9bff; --accent-text: #0e1320;
+    --ok: #6fd3a0; --ok-bg: #173126; --warn: #f2c36b; --warn-bg: #3a2e14; --bad: #ff8f86; --bad-bg: #3d1d1b; --local: #b9a6ff; --local-bg: #2a2342;
+    --m-person: #5a3d22; --m-org: #233a5c; --m-num: #2f4524; --m-secret: #5a2525; --m-other: #3c2f50; --ph: #2a313d;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12151b; --panel: #1b2029; --text: #e6e9ef; --muted: #9aa3b2; --line: #2c3340;
+  --accent: #7a9bff; --accent-text: #0e1320;
+  --ok: #6fd3a0; --ok-bg: #173126; --warn: #f2c36b; --warn-bg: #3a2e14; --bad: #ff8f86; --bad-bg: #3d1d1b; --local: #b9a6ff; --local-bg: #2a2342;
+  --m-person: #5a3d22; --m-org: #233a5c; --m-num: #2f4524; --m-secret: #5a2525; --m-other: #3c2f50; --ph: #2a313d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 20px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+label { color: var(--muted); font-size: 14px; }
+select, input[type=text], textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+textarea { width: 100%; min-height: 150px; resize: vertical; margin-top: 10px; }
+input[type=text] { flex: 1; min-width: 220px; }
+button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); padding: 8px 18px; font-weight: 600; }
+button:disabled { opacity: .55; cursor: wait; }
+.samples { margin-top: 10px; }
+.samples button { font-size: 13px; }
+.checks { margin-top: 10px; gap: 18px; }
+.banner { border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-weight: 600; }
+.banner small { display: block; font-weight: 400; margin-top: 2px; }
+.b-api { background: var(--ok-bg); color: var(--ok); }
+.b-warn { background: var(--warn-bg); color: var(--warn); }
+.b-local { background: var(--local-bg); color: var(--local); }
+.b-block { background: var(--bad-bg); color: var(--bad); }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.step h2 { font-size: 15px; margin: 0 0 8px; }
+.step h2 span { color: var(--muted); font-weight: 400; font-size: 13px; }
+.text { white-space: pre-wrap; word-break: break-word; font-size: 14px; }
+mark { border-radius: 4px; padding: 0 2px; color: inherit; }
+.t-person { background: var(--m-person); } .t-org { background: var(--m-org); } .t-num { background: var(--m-num); }
+.t-secret { background: var(--m-secret); } .t-other { background: var(--m-other); }
+.ph { background: var(--ph); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+.muted { color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.chip { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 13px; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+details summary { cursor: pointer; color: var(--muted); }
+.err { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Veil 演示</h1>
+  <p class="sub">看一段文字在发给外部大模型之前，经过网关处理后变成什么样，以及模型的回复怎么换回真实信息。示例都是虚构数据。</p>
+
+  <div class="panel">
+    <div class="row">
+      <label for="domain">行业</label>
+      <select id="domain"></select>
+      <span class="muted" id="policyHint"></span>
+    </div>
+    <div class="samples row" id="samples"></div>
+    <textarea id="text" placeholder="粘贴一段文字，或点上面的示例"></textarea>
+    <div class="row" style="margin-top:10px">
+      <label for="task">让模型做什么</label>
+      <input type="text" id="task" value="请用两三句话总结这段内容，并列出需要跟进的事项。">
+    </div>
+    <div class="row checks">
+      <label><input type="checkbox" id="useCrm" checked> 使用单位名单（模拟从 CRM 导出的客户、患者、员工名单）</label>
+      <label><input type="checkbox" id="callModel" checked> 真的调用模型</label>
+      <button class="primary" id="run">运行</button>
+      <span class="muted" id="status"></span>
+    </div>
+    <details style="margin-top:10px"><summary>这个行业的"不得出网的内容"说明</summary><div class="text muted" id="policy" style="margin-top:6px"></div></details>
+  </div>
+
+  <div id="result" hidden>
+    <div class="banner" id="banner"></div>
+    <div class="grid">
+      <div class="panel step"><h2>① 原文 <span>网关识别出的敏感信息已标色</span></h2><div class="text" id="orig"></div>
+        <div class="legend"><span><mark class="t-person">人名</mark></span><span><mark class="t-org">机构</mark></span><span><mark class="t-num">号码、编号</mark></span><span><mark class="t-secret">密码、密钥</mark></span><span><mark class="t-other">地址、项目代号等</mark></span></div>
+      </div>
+      <div class="panel step"><h2>② 外部 API 实际收到的 <span>真实信息换成了占位符</span></h2><div class="text" id="outbound"></div></div>
+      <div class="panel step"><h2>③ 模型回复 <span>先看模型原文，再看还原后用户看到的</span></h2><div id="reply"></div></div>
+    </div>
+    <div class="panel">
+      <h2 style="font-size:15px;margin:0 0 8px">对照表 <span class="muted" style="font-weight:400;font-size:13px">只保存在网关内存里，不出内网，请求结束即丢弃</span></h2>
+      <div class="stats" id="stats"></div>
+      <table style="margin-top:10px"><thead><tr><th>占位符</th><th>类型</th><th>真实值</th></tr></thead><tbody id="map"></tbody></table>
+    </div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const TYPE_NAMES = {PERSON:"人名", CUSTOMER:"客户", PATIENT:"患者", EMPLOYEE:"员工", ORG:"机构", CN_ID:"身份证", CARD:"银行卡", ACCOUNT:"账号",
+  IBAN:"IBAN", USCC:"统一社会信用代码", SSN:"SSN", PHONE:"电话", EMAIL:"邮箱", SECRET:"密码/密钥", HOST:"内网主机", IP:"内网 IP",
+  ID_NO:"编号", CASE_NO:"案号/文号", ADDRESS:"地址", CODENAME:"项目代号"};
+const cls = (t) => ["PERSON","CUSTOMER","PATIENT","EMPLOYEE"].includes(t) ? "t-person" : t === "ORG" ? "t-org"
+  : ["CN_ID","CARD","ACCOUNT","IBAN","USCC","SSN","PHONE","EMAIL","ID_NO","CASE_NO"].includes(t) ? "t-num"
+  : ["SECRET","HOST","IP"].includes(t) ? "t-secret" : "t-other";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+let DATA = null, CRM = [];
+
+function highlightReal(text, mapping) {
+  const items = [...mapping].sort((a, b) => b.real.length - a.real.length).filter((m) => m.real);
+  if (!items.length) return esc(text);
+  const byReal = new Map(items.map((m) => [m.real, m]));
+  const re = new RegExp(items.map((m) => reEsc(m.real)).join("|"), "g");
+  let out = "", last = 0;
+  for (const m of text.matchAll(re)) {
+    out += esc(text.slice(last, m.index));
+    const it = byReal.get(m[0]);
+    out += `<mark class="${cls(it.type)}" title="${esc(TYPE_NAMES[it.type] || it.type)} → ${esc(it.ph)}">${esc(m[0])}</mark>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(text.slice(last));
+}
+const highlightPh = (text) => esc(text).replace(/\[[A-Z][A-Z_]*_\d+\]/g, (p) => `<span class="ph">${p}</span>`);
+
+function banner(r) {
+  const b = $("banner"); const cc = r.content_check || {};
+  if (r.action === "block") { b.className = "banner b-block"; b.innerHTML = `已拦截，没有发给外部 API<small>${esc(r.reason)}</small>`; }
+  else if (r.action === "local") { b.className = "banner b-local"; b.innerHTML = `不出网：改由本机模型处理<small>${esc(r.reason)}</small>`; }
+  else if (r.warning) { b.className = "banner b-warn"; b.innerHTML = `已脱敏放行，并记录提醒<small>${esc(r.warning)}</small>`; }
+  else { b.className = "banner b-api"; b.innerHTML = `已脱敏放行<small>识别出 ${r.mapping.length} 项敏感信息，全部换成占位符后发出${cc.violates === false ? "；内容检查未发现不得出网的内容" : ""}</small>`; }
+}
+
+async function run() {
+  const text = $("text").value.trim();
+  if (!text) { $("status").textContent = "先输入或选一段文字"; return; }
+  $("run").disabled = true; $("status").textContent = "处理中：本机模型识别和内容检查需要几秒，复核时可能要半分钟…";
+  try {
+    const r = await fetch("/demo/run", {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({text, task: $("task").value, domain: $("domain").value, use_crm: $("useCrm").checked, crm: CRM, call_model: $("callModel").checked})});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error?.message || r.status);
+    $("result").hidden = false; banner(d);
+    $("orig").innerHTML = highlightReal(text, d.mapping);
+    $("outbound").innerHTML = d.outbound ? highlightPh(d.outbound.split("\n\n").slice(-1)[0] === text ? d.outbound : d.outbound) : `<span class="muted">没有发出</span>`;
+    let rep = "";
+    if (d.model_raw !== undefined) rep = `<div class="muted" style="font-size:13px">模型原文（只见过占位符）</div><div class="text">${highlightPh(d.model_raw)}</div>
+      <div class="muted" style="font-size:13px;margin-top:10px">还原后，用户看到的</div><div class="text">${highlightReal(d.model_restored, d.mapping)}</div>`;
+    else if (d.local_answer) rep = `<div class="muted" style="font-size:13px">本机模型的回答（数据没有离开这台机器）</div><div class="text">${esc(d.local_answer)}</div>`;
+    else if (d.model_error) rep = `<div class="err">${esc(d.model_error)}</div>`;
+    else rep = `<span class="muted">${d.action === "block" ? "请求被拦截，没有调用模型" : "没有勾选“真的调用模型”"}</span>`;
+    $("reply").innerHTML = rep;
+    const counts = Object.entries(d.entities || {}).map(([t, n]) => `<span class="chip">${esc(TYPE_NAMES[t] || t)} ${n}</span>`).join("");
+    const src = d.sources || {};
+    $("stats").innerHTML = counts + `<span class="chip">网关检查耗时 ${(d.check_ms / 1000).toFixed(1)} 秒</span>` +
+      (d.model_ms ? `<span class="chip">模型耗时 ${(d.model_ms / 1000).toFixed(1)} 秒</span>` : "") +
+      (src.model ? `<span class="chip">其中本机模型补充识别 ${src.model} 项</span>` : "");
+    $("map").innerHTML = d.mapping.map((m) => `<tr><td><span class="ph">${esc(m.ph)}</span></td><td>${esc(TYPE_NAMES[m.type] || m.type)}</td><td>${esc(m.real)}</td></tr>`).join("")
+      || `<tr><td colspan="3" class="muted">没有识别出敏感信息</td></tr>`;
+    $("status").textContent = "";
+    $("result").scrollIntoView({behavior: "smooth", block: "start"});
+  } catch (e) { $("status").innerHTML = `<span class="err">出错了：${esc(e.message)}</span>`; }
+  finally { $("run").disabled = false; }
+}
+
+function pickDomain() {
+  const d = DATA.domains[$("domain").value];
+  $("policy").textContent = d.policy; $("policyHint").textContent = "";
+  $("samples").innerHTML = '<span class="muted" style="font-size:13px">示例：</span>' +
+    d.samples.map((s, i) => `<button data-i="${i}">${esc(s.title)}</button>`).join("");
+  $("samples").querySelectorAll("button").forEach((b) => b.onclick = () => {
+    const s = d.samples[+b.dataset.i]; $("text").value = s.text; CRM = s.crm || [];
+  });
+  const s0 = d.samples[0]; $("text").value = s0.text; CRM = s0.crm || [];
+}
+
+(async () => {
+  DATA = await (await fetch("/demo/data")).json();
+  $("domain").innerHTML = Object.entries(DATA.domains).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join("");
+  $("domain").onchange = pickDomain; pickDomain();
+  $("run").onclick = run;
+  $("text").addEventListener("input", () => { CRM = []; });
+})();
+</script>
+</body>
+</html>

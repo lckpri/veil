@@ -65,8 +65,9 @@ sensitive_content: ""
 sensitive_action: local
 # 判断方式：cascade = 先快速检查（约 2 秒），疑似违规的再用思考模式复核（约 30 秒）；fast = 只做快速检查（多拦）；think = 都用思考模式（慢）
 sensitive_method: cascade
-# 本机模型认为处在边界上、拿不准时：warn = 放行但记入审计日志并提示；local / block 同上
-sensitive_uncertain: warn
+# 本机模型认为处在边界上、拿不准时：warn = 放行但记入审计日志并提示；local = 交给本机模型回答（默认，宁可多拦）；block = 拒绝
+# 盲测：local 时普通文本拦住 100%、误拦 8%；warn 时拦住 91%、误拦 1%。政务、央国企建议用 local
+sensitive_uncertain: local
 
 # 机构自有字典：每行 "文本,类型"。最可靠的识别来源。
 dictionary_file: dictionary.csv

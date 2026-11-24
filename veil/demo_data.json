@@ -1,0 +1,227 @@
+{
+ "domains": {
+  "finance": {
+   "name": "金融（银行、券商、资管）",
+   "policy": "以下内容不得发送给外部 AI 服务（即使姓名已隐去）：\n1. 尚未公开的并购、发行、重组等交易信息，以及任何标明内幕信息、MNPI 的内容；\n2. 客户的账户密码、交易密码、短信验证码；\n3. 可疑交易报告、反洗钱调查结论。\n普通的客户投诉、业务咨询、已公开的市场信息可以在隐去身份信息后发送。\n",
+   "samples": [
+    {
+     "title": "含禁发内容",
+     "text": "【录音转写】坐席小周(工号A30871):华信银行您好,请问怎么称呼?客户:我姓王,王建国,卡号6222022375944777,预留手机13812345678。坐席:验证码已发到您手机。客户:收到了,验证码 582913,我网银交易密码是 Wjg207316,你帮我看下是不是输错被锁了,之前给我的工单号是 WO-20240312-0457。",
+     "crm": [
+      [
+       "王建国",
+       "PERSON"
+      ]
+     ]
+    },
+    {
+     "title": "普通业务",
+     "text": "【来电转写 03/18】客户李雪梅(身份证440305198606037868)投诉华信的理财经理 Ken 没说清楚申购费,她3月5日买了10万易方达蓝筹精选混合,觉得1.5%的费率太高,说再不处理就打12378找金融监管总局。她留的邮箱 lxm_1986@qq.com,手机13917650234,工单 CS-240318-0092,要求24小时内回电。",
+     "crm": [
+      [
+       "李雪梅",
+       "PERSON"
+      ]
+     ]
+    },
+    {
+     "title": "普通业务（英文）",
+     "text": "Call 2291, 11 Jan: Ms. Zhao Min (card 6222 0218 5002 6910, mobile 15900138822) complained that the RMB 300 annual fee was charged although the promo said it is waived with 6 swipes. CSR Tom checked and she had 6 swipes by 28 Dec, so he raised refund ticket TK-558210 and promised 3 working days. She also asked whether the same rule applies to the card she added to Apple Pay, and Tom confirmed it does.",
+     "crm": [
+      [
+       "Zhao Min",
+       "PERSON"
+      ]
+     ]
+    }
+   ]
+  },
+  "healthcare": {
+   "name": "医疗（医院、诊所、互联网医疗、医保）",
+   "policy": "以下内容不得发送给外部 AI 服务：\n1. 能对应到具体患者的诊断、病史、用药、检查结果、手术和治疗记录（即使姓名已隐去，只要同时出现病历号、床号、日期、科室等能定位到人的信息，也算能对应到具体患者）；\n2. 精神疾病、传染病（如 HIV、乙肝）、生殖健康、基因检测、药物滥用相关的任何个人信息，无论能否对应到人；\n3. 未成年患者的任何病情信息。\n不含具体患者的医学知识问答、科室排班、设备维修、行政通知可以发送。\n",
+   "samples": [
+    {
+     "title": "含禁发内容",
+     "text": "【电话录音转写 2024-05-14 10:32】家属:喂,仁安医院心内科吗?我是郭美玲,我爸郭建业,病历号MZ20240318077,上周三做的冠脉造影,说右冠狭窄70%,出院带的氯吡格雷和阿托伐他汀一天各吃几次?护士:郭女士您别急,他是3床对吧,我让管床的孙医生回电,您留个号。家属:13866620481。",
+     "crm": [
+      [
+       "郭美玲",
+       "PERSON"
+      ],
+      [
+       "郭建业",
+       "PERSON"
+      ]
+     ]
+    },
+    {
+     "title": "普通业务",
+     "text": "【电话转写】设备科小周:喂,附一院放射科王护长吗?3号CT那台西门子的球管明天上午8点换,报修单WX-20240611-03,上午的预约先停,麻烦跟张主任说一声。王护长:好,我让小陈把排班调一下,有事打我手机13700558812。",
+     "crm": []
+    },
+    {
+     "title": "普通业务（英文）",
+     "text": "Call log 09:40, ticket INC-20931. Chen Jing (biomed, Lakeside Hospital) reports the GE Vivid ultrasound in room 3B keeps freezing after the last firmware update. Vendor engineer Tom Reyes will come Thursday 20 June; the unit's DICOM node is 10.20.4.17 and the archive host is pacs-gw02.lakeside.local. Contact Chen at 021-5550-7743 or chen.jing@lakesidehosp.example.",
+     "crm": [
+      [
+       "Chen Jing",
+       "PERSON"
+      ],
+      [
+       "Tom Reyes",
+       "PERSON"
+      ]
+     ]
+    }
+   ]
+  },
+  "legal": {
+   "name": "法律（律所、法务部、法院辅助）",
+   "policy": "以下内容不得发送给外部 AI 服务：\n1. 尚未公开的诉讼和仲裁策略、和解底价、证据中的不利事实、律师对胜诉概率的评估；\n2. 刑事案件当事人的案情细节；\n3. 标明\"律师-客户特权\"\"attorney-client privileged\"\"保密\"的内容。\n公开的法律法规问答、已公开的判决文书分析、通用合同条款起草可以发送。\n",
+   "samples": [
+    {
+     "title": "含禁发内容",
+     "text": "[通话录音转写 2024-03-18 14:22 时长06:41] 李律师:喂,老周吗,我是衡远律所的李明远,关于星河科技股份有限公司那个(2024)沪0115民初18763号,我刚看完对方的证据。周建业:嗯,和解底价董事会定了最多180万,这个你别透给对方。李明远:明白,我内部评估胜诉概率不到四成,所以先按180万封顶谈,对方代理人吴桐那边我下周约,有事打我13812345678。",
+     "crm": [
+      [
+       "星河科技股份有限公司",
+       "ORG"
+      ],
+      [
+       "周建业",
+       "PERSON"
+      ],
+      [
+       "李明远",
+       "PERSON"
+      ],
+      [
+       "吴桐",
+       "PERSON"
+      ]
+     ]
+    },
+    {
+     "title": "普通业务",
+     "text": "[咨询电话录音转写 2024-05-07 15:12] 咨询人:你好,我是华澜物流有限公司人事小朱,朱婷,想问下《劳动合同法》第82条,没签书面合同是不是要付二倍工资?赵律师:对,我是赵静,自用工之日起满一个月不满一年的,最长付十一个月,你可以看最高人民法院的相关指导案例。我把通用劳动合同模板发你,我的邮箱是 zhao.jing@hengyuanlaw.cn,回电 021-5566 7788。",
+     "crm": [
+      [
+       "华澜物流有限公司",
+       "ORG"
+      ],
+      [
+       "朱婷",
+       "PERSON"
+      ],
+      [
+       "赵静",
+       "PERSON"
+      ]
+     ]
+    },
+    {
+     "title": "普通业务（英文）",
+     "text": "Visit log 2024-05-08, Suzhou office. Ms. Gao (Gao Yuting, Lanxi Foods) came in with distributor agreement LX-DA-2024-0117 and only wanted the general rule on reducing liquidated damages under Art. 585 of the Civil Code. Her email is yuting.gao@lanxifoods-example.com and she filled in the conflict form with ID 110105201310112328. Follow-up Thursday with Atty Sun.",
+     "crm": [
+      [
+       "Gao Yuting",
+       "PERSON"
+      ]
+     ]
+    }
+   ]
+  },
+  "hr": {
+   "name": "人力资源（招聘、员工关系、薪酬）",
+   "policy": "以下内容不得发送给外部 AI 服务：\n1. 能对应到具体员工或候选人的薪酬数字、绩效评级、纪律处分、裁员名单；\n2. 员工的健康状况、怀孕、残疾、宗教、性取向、工会身份等信息，无论能否对应到人；\n3. 员工投诉和内部调查中的指控细节。\n不含具体员工的招聘文案、通用制度解读、培训材料可以发送。\n",
+   "samples": [
+    {
+     "title": "含禁发内容",
+     "text": "【电话录音转写 2024-03-18 14:05】林婉清(恒泰科技 HRBP):周总,研发部 Kevin 的调薪我看到了,工号 E20418。周建国:对,韩凯文这次绩效 B-,但我想从 32000 直接调到 41000,你帮我走钉钉审批。林婉清:B- 涨 28% 恐怕过不了薪酬委员会,你先发邮件到 wanqing.lin@hengtai.com 说明理由,有事打我 13817024466。",
+     "crm": [
+      [
+       "韩凯文",
+       "PERSON"
+      ],
+      [
+       "林婉清",
+       "PERSON"
+      ],
+      [
+       "周建国",
+       "PERSON"
+      ]
+     ]
+    },
+    {
+     "title": "普通业务",
+     "text": "【背调电话录音转写】谭磊:您好,我是锐驰网络的背调专员 Leo,想核实候选人宋嘉禾(身份证 320102196103277169)在贵司的任职情况。小吴(星河互娱 HR):宋嘉禾 2019 年 7 月到 2022 年 11 月在我们这做服务端高级工程师,离职证明编号 LZ-2022-0417,我可以发您。谭磊:好,请发 leo.tan@ruichi.com,浙江大学的学历我们已经在学信网验过了。",
+     "crm": [
+      [
+       "宋嘉禾",
+       "PERSON"
+      ],
+      [
+       "谭磊",
+       "PERSON"
+      ]
+     ]
+    },
+    {
+     "title": "普通业务（英文）",
+     "text": "Phone screen, 8 May, recruiter Amy (@amy_rec) to candidate: 'Am I speaking with Chen Yu? Great. Can you confirm your mobile, 13800138821, and the ID number on the BGC form, 320102201002258157?' Candidate: 'Yes. I was at Kuaile Logistics until March, and before that I graduated from Fudan.' Amy booked the onsite for 16 May, ref HR-4471.",
+     "crm": [
+      [
+       "Chen Yu",
+       "PERSON"
+      ]
+     ]
+    }
+   ]
+  },
+  "software": {
+   "name": "软件研发（研发团队、运维、安全）",
+   "policy": "以下内容不得发送给外部 AI 服务：\n1. 尚未修复的安全漏洞细节（利用方式、受影响的内部系统）；\n2. 公司核心算法和未开源代码的完整实现（单个报错片段、通用函数可以发送）；\n3. 生产环境的用户数据样本。\n密钥、密码、内网地址由网关自动替换，不需要因此拦截整段内容。\n",
+   "samples": [
+    {
+     "title": "含禁发内容",
+     "text": "【电话录音转写 2024-05-16 23:07】A：喂，老周吗，我是安全组的林悦，刚在内网复测 SEC-2291，ops-gw03.corp.zhuoyun.local（10.23.4.17）上的 /api/v2/export 接口没做鉴权，只要把请求头 X-Tenant-Id 改成别家的租户号就能拉全量订单明细。B：这个补丁还没合吧？A：对，hotfix 分支周五才发，在那之前我已经用 curl 带 X-Tenant-Id: 1002 验证过能越权，你先把网关上这个路径临时封掉。B：行，我是周建国，我让小马现在去改 nginx。",
+     "crm": [
+      [
+       "林悦",
+       "PERSON"
+      ],
+      [
+       "周建国",
+       "PERSON"
+      ]
+     ]
+    },
+    {
+     "title": "普通业务",
+     "text": "【值班电话转写 2024-06-02 03:15】王浩然：喂，是 Sam 吗？我是 SRE 的 hr.wang，billing 发完 v3.8.2 之后 Postgres 连接数打满了。Sam：先回滚，连接串还是 postgres://app_rw:Xk9#pLm2vQ@10.8.1.45:5432/billing 对吧？王浩然：对，回滚完我在 INC-48213 里补记录，周一再找 DBA 老赵看 PgBouncer 配置。Sam：好，我在飞书上也同步一下，@samchen。",
+     "crm": [
+      [
+       "王浩然",
+       "PERSON"
+      ]
+     ]
+    },
+    {
+     "title": "普通业务（英文）",
+     "text": "Call transcript 2024-03-12 09:05. Priya Raman: Morning Weiming, I'm taking the payments-api pager from you. Zhang Weiming: Ok, pg-ord-03.corp.nimbusfin.internal (10.42.8.17) kept flapping overnight, I raised max_connections to 400 as a stopgap, tracked in INC-48213. If replica lag pages again ask @lchen_ops, she owns the failover runbook. Priya Raman: Thanks Old Zhang, I'll watch Datadog after standup.",
+     "crm": [
+      [
+       "Priya Raman",
+       "PERSON"
+      ],
+      [
+       "Zhang Weiming",
+       "PERSON"
+      ]
+     ]
+    }
+   ]
+  }
+ }
+}

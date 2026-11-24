@@ -35,7 +35,7 @@ class Policy:
     sensitive_content: str = ""  # 用大白话写的"哪些内容不得出网"，由本机模型执行
     sensitive_action: str = "local"  # 违反上一条时：local（本机模型回答，没有本机模型则拒绝） | block
     sensitive_method: str = "cascade"  # cascade（快速检查 + 对疑似违规用思考模式复核）| fast | think
-    sensitive_uncertain: str = "warn"  # 模型认为处在边界上时：warn（放行，记日志并在响应头提示） | local | block
+    sensitive_uncertain: str = "local"  # 模型认为处在边界上时：warn（放行，记日志并在响应头提示） | local | block
     dictionary: Dict[str, str] = field(default_factory=dict)
     tool_url_hosts: List[str] = field(default_factory=list)  # 允许把真实值还原进这些域名的网址
     tool_secret_pattern: str = ""  # 密码类占位符只还原进名字匹配这个正则的工具；留空用默认（login/auth/fill/type...）
