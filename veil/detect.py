@@ -141,6 +141,7 @@ PUBLIC_ORGS = (
     "中信证券 华泰证券 国泰君安 海通证券 招商证券 中金公司 中国平安 中国人寿 中国太保 贵州茅台 宁德时代 比亚迪 腾讯 阿里巴巴 "
     "Chase JPMorgan Wells Fargo Citibank Citi Bank of America Goldman Sachs Morgan Stanley HSBC Barclays UBS Fidelity Vanguard "
     "BlackRock Schwab Amazon Apple Microsoft NVIDIA Tesla Google Meta "
+    "国家金融监督管理总局 金融监管总局 银保监会 证监会 中国证监会 国家外汇管理局 外汇局 上交所 深交所 北交所 港交所 中登公司 "
     "国家卫生健康委员会 国家卫健委 卫健委 国家医保局 医保局 疾控中心 最高人民法院 最高人民检察院 人力资源和社会保障局 人社局 社保局 "
     "AWS Azure GitHub GitLab Slack Jira Confluence Okta Datadog Salesforce Workday Epic Cerner FDA CDC CMS EEOC SEC"
 ).split()
@@ -165,13 +166,13 @@ RULES = [
     ("SECRET", re.compile(r"(?i)\b[A-Z0-9_]*(?:API[_-]?KEY|SECRET|TOKEN|PASSWORD|PASSWD|ACCESS[_-]?KEY)[A-Z0-9_]*\s*[=:]\s*[\"']?([^\s\"']{8,})"), "group1"),
     ("SECRET", re.compile(r"(?i)(?:password|passwd|pwd|pw|passcode|密码|口令|secret|token|api key|apikey)(\s*(?:是|为|is|:|：|=))?\s*([^\s,，;；。、）)一-龥]{4,}?)(?=[.。]?(?:[\s,，;；。、）)一-龥]|$))"), "pw_after_word"),
     ("SECRET", re.compile(r"\b[a-z]{2,8}_(?:live|test|prod|svc|tok|key|sk|pat)_[A-Za-z0-9]{12,}\b"), None),
-    # 账号+密码成对出现："账号 liuck 密码 xxx" 已由上面的规则处理；这里处理 "liuck / Abc#2026xy""user: lck, Qw9!kLm2" 这类
+    # 账号+密码成对出现："账号 alice 密码 xxx" 已由上面的规则处理；这里处理 "alice / Abc#2026xy""user: jdoe, Qw9!kLm2" 这类
     ("SECRET", re.compile(r"(?i)(?:账号|帐号|用户名|用户|登录名|工号|user(?:name)?|login|id)\s*[:：=]?\s*[\w.\-@]{2,40}\s*(?:[/／|]|[,，;；]\s*|\s+)\s*([^\s/／|,，;；。、]{6,64})"), "cred"),
     ("SECRET", re.compile(r"(?<![\w/:.])[\w.\-@]{2,40}\s*[/／]\s*([^\s/／|,，;；。、]{6,64})(?![\w/])"), "cred_login"),
     # 有登录意图时，单独出现的"像密码"的字符串：同时含小写、数字，以及大写或符号
     ("SECRET", re.compile(r"(?<![\w@/\\.:\-])([A-Za-z0-9!@#$%^&*()_+=\-?.~]{8,64})(?![\w@/\\])"), "pw_login"),
-    # 社交和即时通讯账号：微信 laowang_9527、WeChat: lck_88、QQ 123456789
-    ("ACCOUNT", re.compile(r"(?i)(?:微信号?|vx|wx|WeChat(?: ID)?|QQ号?|钉钉号?|飞书|Telegram|WhatsApp|LINE ID|Skype|Signal)\s*[:：]?\s*[(（]?\s*([A-Za-z0-9_\-.@+]{4,30})"), "handle"),
+    # 社交和即时通讯账号：微信 laowang_9527、WeChat: user_88、QQ 123456789
+    ("ACCOUNT", re.compile(r"(?i)(?<![A-Za-z0-9])(?:微信号?|vx|wx|WeChat(?: ID)?|QQ号?|钉钉号?|飞书|Telegram|WhatsApp|LINE ID|Skype|Signal)(?:\s*[:：]\s*|\s+|\s*[(（]\s*)([A-Za-z0-9_.@+][A-Za-z0-9_\-.@+]{3,29})"), "handle"),
     # 验证码、一次性密码：验证码 582913、the code just came in, it's 573920、OTP: 4471
     ("SECRET", re.compile(r"(?:验证码|校验码|动态码|动态密码|短信码)[^\d\n]{0,8}(\d{4,8})(?!\d)"), "group1"),
     ("SECRET", re.compile(r"(?i)(?<!error )(?<!status )(?<!zip )(?<!postal )(?<!area )(?<!promo )(?<!discount )"

@@ -234,6 +234,8 @@ def _junk(t: str, typ: str) -> bool:
         return not (_looks_like_password(t, strict=True) or re.match(r"(?:sk|pk|rk|ghp|xox[bp]|AKIA)[-_]", t))
     if typ == "PERSON" and re.fullmatch(r"(?i)(?:mr|mrs|ms|miss|dr|prof)\.?", t):
         return True
+    if typ == "ORG" and re.fullmatch(r"[\u4e00-\u9fa5]{1,5}(?:科|部|处|室|组|办|中心|病区|门诊)", t):
+        return True  # 设备科、放射科、财务部：单位内部的部门，不是外部机构
     if typ == "ORG" and re.fullmatch(r"[A-Za-z][\w\-. ]*", t):
         # 英文"机构名"：全小写的（billing、ios）、≤4 个字母的缩写（DBA、IT）、语言代码、"Our ..." 都不算
         if t == t.lower() or (len(t) <= 4 and t.isupper()) or re.fullmatch(r"[a-z]{2}-[A-Za-z]{2,4}", t) or t.lower().startswith("our "):

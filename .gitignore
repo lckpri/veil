@@ -5,3 +5,4 @@ __pycache__/
 eval/out/
 models/
 .venv-presidio/
+.DS_Store

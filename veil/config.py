@@ -1,6 +1,6 @@
 """配置：策略文件 + 上游 API。
 
-上游 API 优先级：环境变量 VEIL_UPSTREAM_URL / VEIL_UPSTREAM_KEY > ~/.claude/settings.json（ccswitch）。
+上游 API 优先级：环境变量 VEIL_UPSTREAM_URL / VEIL_UPSTREAM_KEY > ~/.claude/settings.json（如本机装有 Claude Code）。
 不在代码里写任何密钥。
 """
 from __future__ import annotations

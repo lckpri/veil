@@ -1,0 +1,87 @@
+# 示例策略：法律（律所、法务部、法院辅助）
+# 用法：VEIL_POLICY=examples/policies/legal.yaml uvicorn veil.server:app --port 8787
+
+# Veil 脱敏与路由策略。合规部门改这个文件即可，改完重启网关生效。
+
+# 要替换成占位符的类型。不在列表里的类型只记入审计，不替换。
+mask_types:
+  - PERSON      # 人名（规则识别，会漏，建议配合 dictionary.csv）
+  - ORG         # 机构名
+  - CN_ID       # 身份证（校验位）
+  - USCC        # 统一社会信用代码（校验位）
+  - CARD        # 银行卡/信用卡（Luhn 校验）
+  - ACCOUNT     # "账号：xxx" 后面的号码
+  - SSN
+  - IBAN
+  - PHONE
+  - EMAIL
+  - SECRET      # 密钥、密码
+  - IP          # 内网 IP
+  - HOST        # 内网主机名
+  - CODENAME    # 项目代号（来自字典）
+  - CUSTOMER    # 客户名（来自字典）
+  - ID_NO       # 带标签的编号：病历号、住院号、工号、护照号、MRN、Employee ID……
+  - CASE_NO     # 法院案号
+  - ADDRESS     # 街道级地址
+  - PATIENT     # 患者（来自名单）
+  - EMPLOYEE    # 员工（来自名单）
+
+# 出现这些标记的请求不出内网：配置了本地模型就转本地，否则直接拒绝。
+local_only_markers:
+  - 绝密
+  - 机密
+  - 内幕信息
+  - 未公开重大信息
+  - Strictly Confidential
+  - Top Secret
+  - MNPI
+  - Material Non-Public
+
+# 单个请求里识别出的敏感实体超过这个数，同样走本地或拒绝（大批量客户数据不应走外部 API）。
+max_entities_for_api: 200
+
+# 图片、PDF 网关无法检查内容。block = 拒绝；allow = 放行（不建议）。
+binary_content: block
+
+# 本地模型（Anthropic 兼容接口，例如 Ollama 的 /v1/messages）。留空表示没有本地模型。
+local_endpoint: ""
+local_model: ""
+
+# 本机模型（GGUF 文件，llama.cpp 在网关进程内运行，不联网）。留空 = 只用规则。
+local_model_path: models/Qwen3-8B-Q4_K_M.gguf
+# 用本地模型补充识别规则漏掉的人名、机构名（员工名、昵称、聊天账号、外国人名、公司简称）
+local_ner: true
+# fast = 默认，一段新文本约 2–3 秒；thorough = 召回略高（开发集泄漏 1.1% vs 1.7%），但慢约 8 倍
+local_ner_mode: fast
+# 一次请求里没识别过的新文字超过这个长度（字符）时：block = 拒绝并说明；rules = 只用规则识别（漏检会多一些）
+# 本机 Mac 上 2 万字大约要 1–2 分钟；放到 GPU 服务器上可以调大
+local_ner_max_new_chars: 20000
+local_ner_overflow: block
+# 上下文泛化：off = 不改写；org = 有被遮的机构时，把能认出它的短语换成笼统说法；always = 所有较长的用户输入都改写
+# 评测显示对知名上市公司效果有限（见 eval/out），不要把它当作主要防线
+generalize: "off"
+
+# 哪些"内容"不得出网（不是标识符，是内容本身：诊断、薪资、案情、源代码……）。用大白话写，由本机模型逐条执行。
+# 留空 = 不做内容检查。需要配置 local_model_path。示例见 docs/policies/。
+sensitive_content: |
+  以下内容不得发送给外部 AI 服务：
+  1. 尚未公开的诉讼和仲裁策略、和解底价、证据中的不利事实、律师对胜诉概率的评估；
+  2. 刑事案件当事人的案情细节；
+  3. 标明"律师-客户特权""attorney-client privileged""保密"的内容。
+  公开的法律法规问答、已公开的判决文书分析、通用合同条款起草可以发送。
+# 违反上一条时：local = 由本机模型回答（没有本机模型则拒绝）；block = 直接拒绝
+sensitive_action: local
+# 判断方式：cascade = 先快速检查（约 2 秒），疑似违规的再用思考模式复核（约 30 秒）；fast = 只做快速检查（多拦）；think = 都用思考模式（慢）
+sensitive_method: cascade
+# 本机模型认为处在边界上、拿不准时：warn = 放行但记入审计日志并提示；local = 交给本机模型回答（默认，宁可多拦）；block = 拒绝
+# 盲测：local 时普通文本拦住 100%、误拦 8%；warn 时拦住 91%、误拦 1%。政务、央国企建议用 local
+sensitive_uncertain: local
+
+# 机构自有字典：每行 "文本,类型"。最可靠的识别来源。
+dictionary_file: dictionary.csv
+
+# 还原进工具参数的安全规则（防提示注入把真实值带出去）：
+# 文字回复全部还原；工具参数里如果出现网址，只有下列域名的网址才还原真实值，其他网址里的占位符原样保留。
+tool_url_hosts: []          # 例：["oa.example.gov.cn", ".intranet.example.com"]
+# 密码、令牌、验证码只还原进名字匹配这个正则的工具（留空 = 默认：login/auth/password/fill/type 等）
+tool_secret_pattern: ""
