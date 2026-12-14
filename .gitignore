@@ -6,3 +6,12 @@ eval/out/
 models/
 .venv-presidio/
 .DS_Store
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.claude/
+*.key
+*.pem
+*.p12

@@ -76,11 +76,15 @@ pip install -r requirements.txt
 
 ### 2. 配置上游 API 并启动
 
-复制 `.env.example` 参考环境变量，或直接导出：
+外部模型默认使用 `gpt-6.3-astra`，请确认你的上游支持这个模型 ID 和所用接口。请求中的 `model` 或评测脚本的 `--model` 优先。未指定时可用 `VEIL_MODEL` 覆盖默认值，OpenAI 兼容接口还可单独设置 `VEIL_OPENAI_MODEL`。内网识别和本地回答仍使用 `policy.yaml` 指定的本地模型。
+
+评测、样本生成和表格分析优先使用 `VEIL_OPENAI_URL` 和 `VEIL_OPENAI_KEY`（Chat Completions）。如果仅配置了 `VEIL_UPSTREAM_URL` 和 `VEIL_UPSTREAM_KEY`，则使用 Messages 接口。网关仍按客户端请求的协议转发。仓库内的历史评测结果未使用新默认模型重测。
+
+参考 `.env.example` 设置环境变量。Veil 不会自动加载 `.env`。请将以下示例地址换成可信的 HTTPS 上游，并通过本机环境注入 `VEIL_OPENAI_KEY`。不要把真实密钥写入示例文件。
 
 ```bash
-export VEIL_OPENAI_URL=https://api.openai.com/v1
-export VEIL_OPENAI_KEY=sk-your-key
+export VEIL_OPENAI_URL=https://api.example.com/v1
+export VEIL_MODEL=gpt-6.3-astra
 
 # 可选：启用网关鉴权
 # export VEIL_GATEWAY_KEY=my-secret
@@ -134,7 +138,7 @@ VEIL_DEMO=1 uvicorn veil.server:app --port 8787
 ## 评测与测试
 
 ```bash
-pytest -q                                        # 72 个离线单元测试与端到端测试（不需模型与 API Key）
+pytest -q                                        # 离线单元测试与端到端测试（不需模型与 API Key）
 python eval/run_all.py --split blind3            # 5 行业盲测：泄漏率、任务准确率、内容判断
 python eval/run_content.py --splits hard2        # 边界案例内容判断评测
 python eval/bench.py --n 12                      # 本机延迟基准测试

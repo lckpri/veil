@@ -71,7 +71,16 @@ async def _prepare(body, fmt=None):
     本机模型同一时间只处理一个请求（local_llm 里有锁），其余请求排队。"""
     import asyncio
 
-    return await asyncio.get_running_loop().run_in_executor(None, PIPE.prepare, body, fmt or AnthropicFormat)
+    fmt = fmt or AnthropicFormat
+    masked, vault, decision = await asyncio.get_running_loop().run_in_executor(None, PIPE.prepare, body, fmt)
+    if decision.action == "api":
+        _set_default_model(masked, fmt)
+    return masked, vault, decision
+
+
+def _set_default_model(body, fmt):
+    if not body.get("model"):
+        body["model"] = (OUP if fmt is OpenAIFormat else UP).default_model
 
 
 def _oerr(status: int, msg: str, typ: str = "invalid_request_error", code: str = "") -> JSONResponse:
@@ -108,7 +117,7 @@ async def chat_completions(req: Request):
     t0 = time.time()
     body: Dict[str, Any] = await req.json()
     masked, vault, dec = await _prepare(body, OpenAIFormat)
-    rec = _audit_rec(req, body, dec, "openai")
+    rec = _audit_rec(req, masked or body, dec, "openai")
     if dec.action == "block":
         audit.write({**rec, "status": 403})
         return _oerr(403, f"Veil 拦截：{dec.reason}", "permission_error", "veil_blocked")
@@ -303,7 +312,10 @@ async def veil_preview(req: Request):
     is_openai = req.query_params.get("format") == "openai" or any(
         isinstance(m, dict) and (m.get("role") in ("system", "developer", "tool") or "tool_calls" in m) for m in msgs)
     fmt = OpenAIFormat if is_openai else AnthropicFormat
-    return await asyncio.get_running_loop().run_in_executor(None, preview, PIPE, body, fmt)
+    result = await asyncio.get_running_loop().run_in_executor(None, preview, PIPE, body, fmt)
+    if result.get("outbound") is not None:
+        _set_default_model(result["outbound"], fmt)
+    return result
 
 
 @app.post("/v1/messages/count_tokens")
@@ -325,16 +337,10 @@ async def count_tokens(req: Request):
 async def messages(req: Request):
     if not _client_ok(req):
         return _err(401, "invalid gateway key", "authentication_error")
-    rid = uuid.uuid4().hex[:12]
     t0 = time.time()
     body: Dict[str, Any] = await req.json()
     masked, vault, dec = await _prepare(body)
-    rec = {"id": rid, "client": req.client.host if req.client else "", "user": req.headers.get("x-veil-user", ""),
-           "model": body.get("model"), "action": dec.action, "reason": dec.reason,
-           "entities": dec.entity_counts, "sources": dec.sources, "stream": bool(body.get("stream")),
-           "generalized": dec.generalized,
-           "content_check": (dec.content_check or {}).get("category") if dec.content_check and (dec.content_check.get("violates") or dec.content_check.get("uncertain")) else None,
-           "warning": dec.warning or None}
+    rec = _audit_rec(req, masked or body, dec, "anthropic")
 
     if dec.action == "block":
         audit.write({**rec, "status": 403})

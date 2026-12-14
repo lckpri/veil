@@ -206,8 +206,11 @@ def main():
     ap.add_argument("--splits", default="dev:10,blind:40", help="名称:条数，逗号分隔；名称以 hard 开头的生成边界案例")
     ap.add_argument("--model", default="")
     args = ap.parse_args()
-    from run_eval import UP
-    model = args.model or UP.default_model
+    from veil.text_api import text_upstream
+    up = text_upstream(args.model)
+    if not up.ready:
+        sys.exit("缺少对应上游的 API 配置")
+    model = args.model or up.default_model
     domains = yaml.safe_load((ROOT / "eval" / "domains.yaml").read_text())
     keys = [k for k in args.domains.split(",") if k] or list(domains)
     splits = [(x.split(":")[0], int(x.split(":")[1])) for x in args.splits.split(",")]

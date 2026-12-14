@@ -19,10 +19,9 @@ import tempfile
 from pathlib import Path
 from typing import Dict, List
 
-import httpx
 import pandas as pd
 
-from .config import load_upstream
+from .text_api import as_message, post_text, text_upstream
 
 ALLOWED_IMPORTS = {"pandas", "numpy", "math", "statistics", "datetime", "re", "collections", "itertools"}
 BANNED_NAMES = {"open", "exec", "eval", "compile", "__import__", "input", "globals", "locals", "vars",
@@ -77,15 +76,13 @@ Question: {question}"""
 
 
 def ask_for_code(df: pd.DataFrame, question: str, model: str = "") -> str:
-    up = load_upstream()
-    h = {"authorization": f"Bearer {up.token}"} if up.auth_mode == "bearer" else {"x-api-key": up.token}
-    h["anthropic-version"] = "2023-06-01"
+    up = text_upstream(model)
     prompt = PROMPT.format(schema=json.dumps(schema_summary(df), ensure_ascii=False, indent=1), rows=len(df), question=question)
-    r = httpx.post(f"{up.base_url}/v1/messages", headers=h, timeout=120,
-                   json={"model": model or up.default_model, "max_tokens": 2000,
-                         "messages": [{"role": "user", "content": prompt}]})
+    r = post_text(up, {"model": model or up.default_model, "max_tokens": 2000,
+                       "messages": [{"role": "user", "content": prompt}]})
     r.raise_for_status()
-    text = "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
+    reply = as_message(r.json())
+    text = "".join(b.get("text", "") for b in reply.get("content", []) if b.get("type") == "text")
     m = re.search(r"```(?:python)?\s*(.*?)```", text, re.S)
     return (m.group(1) if m else text).strip()
 

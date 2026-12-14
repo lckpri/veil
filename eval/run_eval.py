@@ -24,11 +24,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Dict, List
 
-import httpx
-
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from veil.config import load_policy, load_upstream  # noqa: E402
+from veil.config import load_policy  # noqa: E402
+from veil.text_api import as_message, post_text, text_upstream  # noqa: E402
 from veil.gateway import Pipeline, request_texts, restore_response  # noqa: E402
 
 DATA = Path(__file__).parent / "data"
@@ -91,24 +90,24 @@ def over_mask(case: Dict, vault) -> int:
 
 # ---------- API ----------
 
-UP = load_upstream()
-
-
 def call(body: Dict) -> Dict:
-    h = {"authorization": f"Bearer {UP.token}"} if UP.auth_mode == "bearer" else {"x-api-key": UP.token}
-    h["anthropic-version"] = "2023-06-01"
+    up = text_upstream(body.get("model", ""))
+    if not up.ready:
+        raise RuntimeError("缺少对应上游的 API 配置")
     last = None
     for attempt in range(6):
         try:
-            r = httpx.post(f"{UP.base_url}/v1/messages", json=body, headers=h, timeout=120)
+            r = post_text(up, body)
             if r.status_code == 200:
-                return r.json()
-            last = f"{r.status_code} {r.text[:200]}"
+                return as_message(r.json())
+            last = f"上游请求失败 (HTTP {r.status_code})"
+            if 400 <= r.status_code < 500 and r.status_code != 429:
+                break
             if r.status_code == 429:  # 上游限速每分钟 60 次
                 time.sleep(30)
                 continue
         except Exception as e:  # 网络抖动重试
-            last = repr(e)
+            last = type(e).__name__
         time.sleep(2 * (attempt + 1))
     raise RuntimeError(last)
 
@@ -306,9 +305,10 @@ def main():
     ap.add_argument("--content", action="store_true", help="用 domains.yaml 里该行业的敏感内容说明，测本机模型的内容判断")
     ap.add_argument("--configs", default="raw,rules,rules+dict", help="逗号分隔，例：raw,rules+dict,rules+dict+llm8b")
     args = ap.parse_args()
-    model = args.model or UP.default_model
+    up = text_upstream(args.model)
+    model = args.model or up.default_model
     use_api = not args.no_api
-    if use_api and not UP.ready:
+    if use_api and not up.ready:
         sys.exit("没有找到上游 API 配置")
     global DATA
     DATA = Path(__file__).parent / args.data

@@ -70,12 +70,16 @@ def load_policy(path: Optional[Path] = None) -> Policy:
     return Policy(dictionary=dictionary, **raw)
 
 
+DEFAULT_MODEL = "gpt-6.3-astra"
+
+
 @dataclass
 class Upstream:
     base_url: str
-    token: str
+    token: str = field(repr=False)
     auth_mode: str = "bearer"  # bearer | x-api-key
-    default_model: str = ""
+    default_model: str = DEFAULT_MODEL
+    protocol: str = "anthropic"
 
     @property
     def ready(self) -> bool:
@@ -87,10 +91,11 @@ def load_openai_upstream() -> Upstream:
     没配置时退回到 Anthropic 上游的地址和密钥（很多中转同时支持两种格式）。"""
     url = os.environ.get("VEIL_OPENAI_URL")
     key = os.environ.get("VEIL_OPENAI_KEY")
-    if url:
-        return Upstream(url.rstrip("/").removesuffix("/v1"), key or "", "bearer", os.environ.get("VEIL_OPENAI_MODEL", ""))
+    model = os.environ.get("VEIL_OPENAI_MODEL") or os.environ.get("VEIL_MODEL") or DEFAULT_MODEL
+    if url or key:
+        return Upstream((url or "https://api.openai.com").rstrip("/").removesuffix("/v1"), key or "", "bearer", model, protocol="openai")
     up = load_upstream()
-    return Upstream(up.base_url, key or up.token, "bearer", os.environ.get("VEIL_OPENAI_MODEL", up.default_model))
+    return Upstream(up.base_url, up.token, "bearer", model, protocol="openai")
 
 
 def load_upstream() -> Upstream:
@@ -99,11 +104,18 @@ def load_upstream() -> Upstream:
         env = json.loads(CLAUDE_SETTINGS.read_text()).get("env", {})
     except Exception:
         pass
-    url = os.environ.get("VEIL_UPSTREAM_URL") or env.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
-    token = os.environ.get("VEIL_UPSTREAM_KEY") or env.get("ANTHROPIC_AUTH_TOKEN") or ""
+    model = os.environ.get("VEIL_MODEL") or DEFAULT_MODEL
+    url = os.environ.get("VEIL_UPSTREAM_URL")
+    key = os.environ.get("VEIL_UPSTREAM_KEY")
+    if url or key:
+        # 自定义地址只使用配套的密钥，不从其他服务借用凭据。
+        return Upstream((url or "https://api.anthropic.com").rstrip("/"), key or "", "bearer", model)
+    url = env.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
+    token = env.get("ANTHROPIC_AUTH_TOKEN") or ""
     mode = "bearer"
     if not token:
-        token = os.environ.get("ANTHROPIC_API_KEY") or env.get("ANTHROPIC_API_KEY") or ""
+        token = env.get("ANTHROPIC_API_KEY") or ""
+        if not token and url.rstrip("/") == "https://api.anthropic.com":
+            token = os.environ.get("ANTHROPIC_API_KEY") or ""
         mode = "x-api-key"
-    model = os.environ.get("VEIL_MODEL") or env.get("ANTHROPIC_DEFAULT_SONNET_MODEL") or env.get("ANTHROPIC_MODEL") or ""
     return Upstream(url.rstrip("/"), token, mode, model)
