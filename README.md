@@ -139,10 +139,13 @@ VEIL_DEMO=1 uvicorn veil.server:app --port 8787
 
 ```bash
 pytest -q                                        # 离线单元测试与端到端测试（不需模型与 API Key）
+python -I eval/bench_gpu.py --rules-only          # 40 份合成开发样本，不需要 GPU 或上游 API
 python eval/run_all.py --split blind3            # 5 行业盲测：泄漏率、任务准确率、内容判断
 python eval/run_content.py --splits hard2        # 边界案例内容判断评测
 python eval/bench.py --n 12                      # 本机延迟基准测试
 ```
+
+GPU 离线评测的抽样、计分口径和资源边界见 [`eval/README.md`](eval/README.md)。
 
 如需复现与 Presidio 的对比，请在独立虚拟环境中安装 `presidio-analyzer` 及 `en_core_web_sm` / `zh_core_web_sm` 后运行 `eval/baseline_presidio.py` 与 `eval/compare_baselines.py`。
 

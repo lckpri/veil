@@ -1,0 +1,67 @@
+# 离线评测 Veil 的识别与分流
+
+[bench_gpu.py](bench_gpu.py) 使用仓库里的中英文合成开发样本，调用 `Pipeline.prepare` 处理单条 OpenAI 格式的用户消息。所有运行都止于路由决策。`api` 表示网关准备外发，`local` 表示留在本地。脚本不会启动服务、调用上游或生成业务回答，也不需要 API 密钥。
+
+## 先复现规则基线
+
+在仓库根目录、已激活的 Python 虚拟环境中执行。纯规则只需 PyYAML 和标准库。
+
+```bash
+python -m pip install PyYAML==6.0.3
+python -I -B eval/bench_gpu.py --rules-only
+```
+
+默认从金融、医疗、法律、人力资源、软件研发各取 8 份。每个行业按 `dev` / `hard_dev`、中文 / 英文、内容允许 / 禁止外发分成 8 层。各层按 `SHA-256("veil-gpu-v2:" + id)` 升序取第一份。`--n-per-cell N` 每层最多取 N 份，不足时不做重复采样。加大 N 后检查实际样本数和类别分布。
+
+默认样本共 40 份，含 326 处标注，`sample_sha256` 为 `d7a43538fd7a9b38d9c53eccd0fdc8e82124aee0084147fd171a643bbdaee28b`。指纹覆盖所选记录的内容和顺序。比较模型时还要固定代码、策略和推理环境。
+
+| 配置 | 漏检标注 / 全部标注 | 有漏检的文档 / 全部文档 | 误伤片段 |
+|---|---:|---:|---:|
+| `rules` 仅规则 | 112 / 326 | 37 / 40 | 1 |
+| `rules_dict` 规则加样本自带的合成名单 | 54 / 326 | 29 / 40 | 1 |
+
+这批开发数据用于比较工程方案。各类内容在样本中占比相同，真实流量可能差别很大。不能据此估计生产泄漏概率，也不要用它更新盲测成绩。
+
+## 在 NVIDIA GPU 上运行
+
+使用支持 CUDA 的 `llama-cpp-python`、兼容的驱动、可查询本进程显存的 `nvidia-smi` 和已校验的本地 GGUF 文件。请先从可信的模型发布页核对 SHA-256。脚本会记录权重指纹，无法替你判断来源是否可信。若 CUDA Runtime 与 cuBLAS 安装在当前虚拟环境之外，可在启动前将库目录用系统路径分隔符连接后设到 `VEIL_CUDA_LIBRARY_PATHS`；脚本会预加载这三个库，不要求修改系统动态链接器配置。
+
+以下示例假设已获分配的物理 GPU 编号为 0。若环境设置了 `CUDA_VISIBLE_DEVICES`，它必须包含该卡的完整 UUID。脚本对数字序号或 MIG 标记无法确认对应关系时会退出。请保留调度器的设备限制。
+
+```bash
+# 先试跑 4 份，确认 CUDA、显存和分流流程可用
+python -I -B eval/bench_gpu.py --model models/Qwen3-4B-Q4_K_M.gguf \
+  --gpu 0 --domains finance --splits dev --content --pair
+
+# 两档模型按顺序各用一个新进程。只在成功后保留正式 JSON
+set -e
+mkdir -p eval/out
+out=$(mktemp -d eval/out/paired.XXXXXXXX)
+for size in 4B 8B; do
+  python -I -B eval/bench_gpu.py --model "models/Qwen3-${size}-Q4_K_M.gguf" \
+    --gpu 0 --content --pair > "$out/$size.part" 2> "$out/$size.log"
+  python -m json.tool "$out/$size.part" > "$out/$size.json"
+done
+```
+
+每次都跑两组规则基线。`one_pass` 在名单基础上加入快速实体识别，按约 400 字符分块。`two_pass` 再按约 200 字符分块，合并两次结果。分块优先保留完整句子，每遍可能需要多次推理。实验只在独立进程内临时改变分块设置。
+
+`--content` 再分别运行双遍识别加快速内容检查（`fast`），以及双遍识别加快速检查和按需复核（`cascade`）。识别类型来自 [policy.yaml](../policy.yaml)，行业内容策略来自 [domains.yaml](domains.yaml)。不加载单位字典文件，不启用密级关键词拦截或上下文泛化。两个内容组都将违规和不确定的请求转本地。
+
+## 如何读结果
+
+- **标识符**。`missed / labels_scored` 在全部文档上计算，包含转本地的文档。只检查脱敏后的用户消息，排除网关追加的说明。本地路由用本次请求的映射表重建同一条脱敏消息。[scoring.py](scoring.py) 检查完整标注值是否仍然出现，对部分号码忽略空白、连字符和半角括号。它不测部分残留、语义泄露或上下文重识别。`overmasked` 估计不在标注内的替换片段数，受标注完整性和子串匹配影响。
+- **路由风险区间**。零次误放不是零风险：例如 0/20 的双侧 95% Clopper–Pearson 上界约为 16.8%。报告分子、分母和区间，不使用“零风险”表述。
+- **第二遍识别**。`second_pass` 按同一文档内的标注序号比较，分别给出找回的 `recovered_by_type` 和新增漏检 `new_misses_by_type`。两者可能相互抵消。
+- **配对不确定性**。`eval/uncertainty.py` 可对保存的逐文档计数执行分层配对 document bootstrap；层为“行业 × 语言 × 内容标签”，抽样单位是整份文档。每层至少 2 份独立文档，否则拒绝输出区间。`dev` 与 `hard_dev` 可合并估计当前开发基准内的配对差异，但不能替代未接触过的 blind holdout，也不能作为生产总体置信区间。默认 40 份方案每层只有 1 份，因此不满足 bootstrap 最低条件。
+- **内容分流**。`prohibited_routed_external / prohibited` 是应留在本地却准备外发的比例。`allowed_kept_local / allowed` 是内容允许外发却转本地的比例。默认样本中两个分母各为 20。`reviewed` 为进入复核的请求数，`uncertain` 为最终不确定数，`unparsed` 为复核未给出可解析结论的次数。
+- **拟外发请求**。分母为 `external_candidates`。`external_with_misses` 统计仍有标识符残留的请求，`external_missed_labels` 统计其中残留的标注数。`external_with_any_issue` 是内容误放或标识符残留的请求并集，每份只算一次。分母为零时不报告比例。
+- **复核的作用**。在这两个动作都为 `local` 的配置下，同一初筛结果一旦命中，无论复核确认或转为不确定，最终都留在本地。两组会重新运行识别和初筛。`route_differences` 统计最终去向不同的文档数，`mask_differences` 只比较漏检标注集合，无法证明两次脱敏文本完全相同。若不确定时改为提醒放行，复核会影响去向。
+
+## 计时与资源边界
+
+- 使用 4096 token 上下文，单独记录加载耗时 `load_s`，再用一条无关短句预热。每组开始前清空 Veil 的内存结果缓存，命令行禁用 SQLite 缓存。模型保持加载，底层推理库可能复用前缀。延迟只含 `prepare`，不含模型加载、打分、显存查询、网络或回答生成。单位为毫秒，P90 取升序第 `ceil(0.9 × n)` 个值。
+- `--pair` 在双遍识别组清空结果缓存后，让一条中文和一条英文请求同时到达。`same_cases_serial_ms` 和 `concurrent_ms` 都按中、英顺序给出每份耗时。模型调用共用一把锁，耗时包含排队。一次双请求观测不能用来推算最大吞吐量。
+- 启动时要求空闲显存至少为权重文件大小向上取整到 MiB 再加 6144 MiB，利用率不超过 15%，温度低于 75°C。预热及后续采样时若空闲显存低于 4096 MiB 或温度达到 80°C 则退出。采样无法保证两次检查之间的显卡状态。
+- `sampled_process_mib` 是当前进程在所选卡上的显存采样最大值，不含其他进程。脚本检查后端支持 GPU 卸载，且预热后本进程显存至少为文件大小的 75%。这是排查 CPU 回退的经验检查，不能证明每个算子都在 GPU 上运行。
+- 遇到识别失败、内容检查返回错误或缺失有效布尔结论、设备检查失败时，命令以非零状态退出。复核返回明确的“不确定”按策略处理。只使用退出成功且包含完整 JSON 的运行。标准输出只写汇总，日志可能包含本机路径，请勿提交。
