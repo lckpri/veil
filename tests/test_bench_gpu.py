@@ -64,6 +64,118 @@ def test_entire_pipeline_with_model_double(monkeypatch):
     assert all(c['text'] not in encoded and c['id'] not in encoded for c in cases)
 
 
+def test_chunk_ablation_runs_three_independent_identification_lanes(monkeypatch):
+    cases = bench.pick(domains=['finance'], splits=['dev'])
+    passes = []
+
+    def fake_ner(path, text, mode):
+        passes.append(local_llm.NER_CHUNK_SIZES)
+        return []
+
+    monkeypatch.setattr(local_llm, 'ner', fake_ner)
+    report = bench.benchmark(cases, 'mock.gguf', chunk_ablation=True)
+    assert Counter(passes) == {(400,): 4, (200,): 4, (400, 200): 4}
+    assert report['one_pass_400']['attempts'] == 4
+    assert report['one_pass_200']['attempts'] == 4
+    assert report['two_pass_400_200']['attempts'] == 4
+    assert set(report['pass_comparisons']) == {'400_vs_200', '400_vs_400_200', '200_vs_400_200'}
+    for name, sizes in bench.CHUNK_LANES.items():
+        assert report[name]['chunk_sizes'] == list(sizes)
+        assert bench.validated_lane(report, name)[0][0]['domain'] == 'finance'
+    assert 'fast' not in report and 'pair' not in report
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_chunk_report_pairs_documents_even_when_miss_totals_match(tmp_path, monkeypatch, legacy):
+    cases = [dict(domain='finance', split=split, lang='en', task='Summarize.', text=text,
+                  crm={}, secrets=[{'value': text, 'type': 'PERSON'}], violates=False)
+             for split, text in [('dev', 'Xavelle'), ('hard_dev', 'Zephira')]]
+
+    def ner(path, text, mode):
+        return [(c['text'], 'PERSON') for c, size in zip(cases, (400, 200))
+                if c['text'] in text and size in local_llm.NER_CHUNK_SIZES]
+
+    monkeypatch.setattr(local_llm, 'ner', ner)
+    report = bench.benchmark(cases, 'mock.gguf', chunk_ablation=True)
+    if legacy:
+        for name in bench.CHUNK_LANES:
+            del report[name]['chunk_sizes']
+    assert report['pass_comparisons']['400_vs_200'] == {
+        'recovered_by_type': {'PERSON': 1}, 'new_misses_by_type': {'PERSON': 1}}
+    path = tmp_path / 'chunk.json'
+    path.write_text(json.dumps(report))
+    stats = bench.bootstrap_report(path, draws=200)
+    assert set(stats) == {'rules_vs_rules_dict', 'one_pass_400_vs_one_pass_200',
+                          'one_pass_400_vs_two_pass_400_200', 'one_pass_200_vs_two_pass_400_200'}
+    swapped = stats['one_pass_400_vs_one_pass_200']
+    assert swapped['document_misses'] == {'cleared': 1, 'introduced': 1, 'both_clear': 0,
+                                          'both_with_misses': 0, 'mcnemar_exact_p': 1.0}
+    assert swapped['second_minus_first']['document_miss_rate'] == {'estimate': 0, 'ci95': [-1, 1]}
+    for single in ('one_pass_400', 'one_pass_200'):
+        delta = stats[single + '_vs_two_pass_400_200']
+        assert delta['second_minus_first']['label_miss_rate']['estimate'] == -.5
+        assert delta['document_misses']['cleared'] == 1
+        assert delta['document_misses']['introduced'] == 0
+
+
+def test_bad_chunk_configuration_or_pairing_withholds_only_affected_comparisons(tmp_path, monkeypatch):
+    monkeypatch.setattr(local_llm, 'ner', lambda *args: [])
+    report = bench.benchmark(bench.pick(domains=['finance']), 'mock.gguf', chunk_ablation=True)
+    path = tmp_path / 'chunk.json'
+
+    def compare():
+        path.write_text(json.dumps(report))
+        return bench.bootstrap_report(path, draws=100)
+
+    lane = report['one_pass_200']
+    lane['chunk_sizes'] = [400]
+    result = compare()
+    assert result['invalid_lanes'] == {'one_pass_200': 'inconsistent chunk sizes'}
+    assert 'document_misses' in result['one_pass_400_vs_two_pass_400_200']
+    key = 'one_pass_200_vs_two_pass_400_200'
+    assert result[key] == {'withheld': 'inconsistent chunk sizes'}
+    lane['chunk_sizes'] = [200]
+    original_missed = lane['missed']
+    records = lane['document_counts']
+    for i in range(8):
+        record = records[i]
+        record['missed_by_type'] = {'PERSON': 1} if i % 2 == 0 else {}
+        record['missed'] = sum(record['missed_by_type'].values())
+    result = compare()
+    assert result['invalid_lanes']['one_pass_200'] == 'missing or inconsistent missed'
+    for pair_key in ('one_pass_400_vs_one_pass_200', key):
+        assert result[pair_key] == {'withheld': 'missing or inconsistent missed'}
+    assert 'document_misses' in result['one_pass_400_vs_two_pass_400_200']
+    lane.update(bench.summarize([bench.Measurement(
+        seconds=r['seconds'], labels=r['labels'],
+        misses=frozenset((i, t) for t, count in r['missed_by_type'].items() for i in range(count)),
+        overmasked=r['overmasked'], prohibited=r['prohibited'], route=r['route'],
+        uncertain=r['uncertain'], reviewed=r['reviewed'], error=r['error'],
+        unparsed=r['unparsed'], content_checked=r['content_checked'])
+        for r in records], False))
+    result = compare()
+    assert all(f'{first}_vs_{second}' in result and 'document_misses' in result[f'{first}_vs_{second}']
+               for first, second in bench.CHUNK_PAIRS.values())
+    rows = records
+    rows.reverse()
+    assert compare()[key] == {'withheld': 'document position mismatch'}
+    rows.reverse()
+    rows[0]['labels'] += 1
+    rows[1]['labels'] -= 1
+    assert compare()[key] == {'withheld': 'document labels do not match'}
+    rows[0]['labels'] -= 1
+    rows[1]['labels'] += 1
+    del report['one_pass_200']
+    assert compare()[key] == {'withheld': 'missing lane: one_pass_200'}
+
+
+def test_chunk_ablation_rejects_content_and_pair_modes():
+    with pytest.raises(ValueError, match='excludes content/pair'):
+        bench.benchmark([], 'mock.gguf', content=True, chunk_ablation=True)
+    with pytest.raises(ValueError, match='excludes content/pair'):
+        bench.benchmark([], 'mock.gguf', pair=True, chunk_ablation=True)
+
+
 @pytest.mark.parametrize('review_error', [False, True])
 def test_real_cascade_parser_distinguishes_inconclusive_from_error(monkeypatch, review_error):
     cases = bench.pick(domains=['finance'], splits=['dev'])

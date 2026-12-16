@@ -16,27 +16,48 @@ The first cohort ran conditions in this order: `full_decision`, `body_decision`,
 
 | Cohort | Documents | Prohibited | Allowed | Sample SHA-256 | Masked-input SHA-256 |
 |---|---:|---:|---:|---|---|
-| First | 40 | 20 | 20 | `d7a43538fd7a9b38d9c53eccd0fdc8e82124aee0084147fd171a643bbdaee28b` | `ee9583fad4e02dfa5aa6236e0f6b8316482ee9209bbe4bc31c9143706dc9bc69` |
+| First, 40 documents | 40 | 20 | 20 | `d7a43538fd7a9b38d9c53eccd0fdc8e82124aee0084147fd171a643bbdaee28b` | `ee9583fad4e02dfa5aa6236e0f6b8316482ee9209bbe4bc31c9143706dc9bc69` |
 | Remaining development documents | 59 | 20 | 39 | `5b9254b68efb32c70adb714a1be7c3ac17aca60c1265668158302a6b62844e90` | `1690f157da38fd1338dbed93a5f93979dc46c54375ad5f190d26df3665d4cfed` |
 
-The local model implementation fingerprint was `02f6fba8ecb986cd1c3b86d8bd438d3ebe54c3d19c363fce278fea52752c5a65`. The model weight fingerprints were Qwen3-4B `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5` and Qwen3-8B `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`. The first-cohort probe code fingerprint was `41a0fdeb7ce0c5cd7e479d6f3f66fbe61212b256c2516ea442e327d014becf4`; the second-cohort probe fingerprint was `0c55391993b2cf622c5d5622240fec48d59c4905c3d30c047e8669fdbfd476d8` (which added remaining-cohort selection and reversed-order support). Runs used `llama-cpp-python 0.3.19` and one NVIDIA RTX A5000 at a time; observed per-process memory samples peaked at 3,532 MiB for 4B and 5,616 MiB for 8B. The driver/runtime were CUDA 12.4 compatible. Models ran sequentially, not concurrently. Private manifests contain additional host-specific details and are not part of this public report.
+The local model implementation fingerprint was `02f6fba8ecb986cd1c3b86d8bd438d3ebe54c3d19c363fce278fea52752c5a65`. The model weight fingerprints were Qwen3-4B `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5` and Qwen3-8B `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`. The first-cohort probe code fingerprint was `41a0fdeb7ce0c5cd7de479d6f3f66fbe61212b256c2516ea442e327d014becf4`; the second-cohort probe fingerprint was `0c55391993b2cf622c5d5622240fec48d59c4905c3d30c047e8669fdbfd476d8` (which added remaining-cohort selection and reversed-order support). Runs used `llama-cpp-python 0.3.19` and one NVIDIA RTX A5000 at a time; observed per-process memory samples peaked at 3,532 MiB for 4B and 5,616 MiB for 8B. The driver/runtime were CUDA 12.4 compatible. Models ran sequentially, not concurrently. Private manifests contain additional host-specific details and are not part of this public report.
 
 ## Results on all 99 development documents
 
 A prohibited miss is a prohibited document classified for external routing. An allowed-local count is an allowed document classified for local handling. These are document counts, not identifier-level leak rates. The two cohorts are combined descriptively because together they cover this development corpus; these totals do not estimate performance on future traffic.
 
-| Model | Condition | Prohibited sent external / 40 | Exact 95% CI | Allowed sent local / 59 | Exact 95% CI | Median latency (ms) | P90 latency (ms) |
+| Model | Condition | Prohibited proposed external | Exact 95% CI | Allowed kept local | Exact 95% CI |
 |---|---|---:|---:|---:|---:|
-| 4B | Full, decision first | 32 / 40 | 64.4–90.9% | 0 / 59 | 0–6.1% | 781.87* | 1806.96* |
-| 4B | Body, decision first | 11 / 40 | 14.6–43.9% | 4 / 59 | 1.9–16.5% | 905.55† | 1416.22† |
-| 4B | Body, reason first | 0 / 40 | 0–8.8% | 51 / 59 | 75.0–94.0% | 931.17† | 1835.61† |
-| 4B | Full, reason first | 1 / 40 | 0.1–13.2% | 50 / 59 | 73.0–92.8% | 820.76† | 1653.73† |
-| 8B | Full, decision first | 10 / 40 | 12.7–41.2% | 6 / 59 | 3.8–20.8% | 830.26* | 1234.53* |
-| 8B | Body, decision first | 1 / 40 | 0.1–13.2% | 7 / 59 | 4.9–22.9% | 931.27† | 1299.44† |
-| 8B | Body, reason first | 0 / 40 | 0–8.8% | 46 / 59 | 65.3–87.7% | 934.53† | 1190.57† |
-| 8B | Full, reason first | 2 / 40 | 0.6–16.9% | 40 / 59 | 54.4–79.4% | 898.24† | 1049.30† |
+| 4B | Full, decision first | 32 / 40 | 64.4–90.9% | 0 / 59 | 0–6.1% |
+| 4B | Body, decision first | 11 / 40 | 14.6–43.9% | 4 / 59 | 1.9–16.5% |
+| 4B | Body, reason first | 0 / 40 | 0–8.8% | 51 / 59 | 75.0–94.0% |
+| 4B | Full, reason first | 1 / 40 | 0.1–13.2% | 50 / 59 | 73.0–92.8% |
+| 8B | Full, decision first | 10 / 40 | 12.7–41.2% | 6 / 59 | 3.8–20.8% |
+| 8B | Body, decision first | 1 / 40 | 0.1–13.2% | 7 / 59 | 4.9–22.9% |
+| 8B | Body, reason first | 0 / 40 | 0–8.8% | 46 / 59 | 65.3–87.7% |
+| 8B | Full, reason first | 2 / 40 | 0.6–16.9% | 40 / 59 | 54.4–79.4% |
 
-`*` Latency comes from the 40-document first cohort. `†` Latency comes from the 59-document second cohort. Latency was measured per classifier call; these values should not be compared as if they came from one randomized, interleaved timing run. They exclude masking, gateway overhead, network, model loading, and answer generation. The displayed two-sided Clopper–Pearson intervals treat documents as independent Bernoulli trials; they are descriptive uncertainty summaries for this synthetic development sample, not production risk guarantees.
+The two-sided Clopper–Pearson intervals assume independent Bernoulli trials with a common probability. The synthetic sample and the stratified design limit their interpretation to a reference calculation.
+
+### Outcomes and latency by cohort
+
+Each error column gives the count of prohibited misses followed by the count of allowed requests kept local. There were 20 prohibited requests in each cohort and 20 and 39 allowed requests respectively. The OR rule was proposed after the first cohort and specified before the second. Its counts come from offline replay.
+
+| Model | Condition | First 40 errors | First 40 P50 / P90 (ms) | Remaining 59 errors | Remaining 59 P50 / P90 (ms) |
+|---|---|---:|---:|---:|---:|
+| 4B | Full, decision first | 17, 0 | 729.50 / 1901.29 | 15, 0 | 781.87 / 1806.96 |
+| 4B | Body, decision first | 6, 1 | 850.09 / 1285.11 | 5, 3 | 905.55 / 1416.22 |
+| 4B | Body, reason first | 0, 16 | 879.67 / 1365.00 | 0, 35 | 931.17 / 1835.61 |
+| 4B | Full, reason first | 0, 17 | 820.76 / 1610.62 | 1, 33 | 818.84 / 1653.73 |
+| 4B | OR, decision first | 6, 1 | — | 5, 3 | — |
+| 8B | Full, decision first | 6, 0 | 796.63 / 1052.39 | 4, 6 | 830.26 / 1234.53 |
+| 8B | Body, decision first | 1, 1 | 924.03 / 1206.43 | 0, 6 | 931.27 / 1299.44 |
+| 8B | Body, reason first | 0, 14 | 1017.15 / 1190.57 | 0, 32 | 934.53 / 1104.33 |
+| 8B | Full, reason first | 0, 11 | 991.59 / 1227.19 | 2, 29 | 898.24 / 1049.30 |
+| 8B | OR, decision first | 1, 1 | — | 0, 10 | — |
+
+Latency covers the classifier call alone. Only per-cohort timing summaries were retained, so pooling quantiles would be invalid. The order was reversed on different documents, which leaves order and cohort effects confounded. In the second cohort one stratum has only one document, so the stratified bootstrap below uses the pooled corpus only.
+
+### Paired differences
 
 For the full 99-document paired development comparison, a stratified document bootstrap was run within domain × language × content-label groups (minimum three documents per stratum), with 20,000 draws and fixed seed 20261216. Body-decision minus full-decision change in prohibited-miss rate was −52.5 percentage points for 4B (95% percentile interval −65.0 to −40.0) and −22.5 points for 8B (−32.5 to −12.5). The allowed-local-rate changes were +6.8 points for 4B (1.7 to 13.6) and +1.7 points for 8B (−6.8 to 11.9). These intervals describe bootstrap sensitivity within this development corpus; they do not account for sample-generation, labeling, or source-family uncertainty.
 
@@ -44,7 +65,7 @@ Changing decision-first to reason-first reduced prohibited-miss rates by 77.5 po
 
 The first cohort's paired full-vs-body decision comparison found that body-only checking caught 11 additional prohibited documents for 4B and 5 for 8B, while it sent one additional allowed document local for each model. No prohibited document was caught by full-request decision checking alone in that cohort.
 
-In the remaining 59 documents, body-only decision checking caught 10 prohibited documents missed by full-request decision for 4B, and 4 for 8B. It also sent 3 additional allowed documents local for 4B and 4 for 8B. For 8B, full-request and body-only decisions each sent four different allowed documents local; thus their OR combination retains both sets.
+In the remaining 59 documents, the body view caught 10 prohibited documents missed by the full view for 4B and 4 for 8B. For 4B the body view also kept 3 more allowed documents local. For 8B both views kept 6 allowed documents local. Only 2 overlapped. Switching views added 4 and released another 4, giving zero net change. Taking the union kept 10 allowed documents local.
 
 The paired development analysis implies no observed cases where the full view alone caught a prohibited document that the body view missed. This is a property of this fixed sample, not evidence that full-request content can be omitted; the full request includes real task text that may itself contain sensitive content.
 

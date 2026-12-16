@@ -117,7 +117,12 @@ def test_bootstrap_report_withholds_single_document_strata(tmp_path):
         base[name]["document_counts"] = records
     fixture.write_text(json.dumps(base))
     output = bench.bootstrap_report(fixture, draws=500)
-    assert "at least two documents" in output["rules_dict_vs_one_pass"]["withheld"]
+    pair = output['rules_dict_vs_one_pass']
+    assert 'at least two documents' in pair['withheld']
+    assert 'second_minus_first' not in pair
+    assert pair['document_misses']['introduced'] == 8
+    assert pair['document_misses']['cleared'] == 0
+    assert pair['document_misses']['mcnemar_exact_p'] == 2 / 256
 
 
 def test_report_validation_rejects_boolean_coercion_and_reordered_positions():

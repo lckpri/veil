@@ -17,7 +17,24 @@ The evaluation did not call an upstream API or transmit any sample. `api` is the
 | 8B | Rules + directory + one 400-character pass | 18 (5.52%) | 12 | 7 | 2,102.64 | 4,252.81 | 3,235.51 |
 | 8B | Rules + directory + 400/200 two-pass union | 11 (3.37%) | 8 | 11 | 4,965.46 | 9,722.27 | 8,926.00 |
 
-For 4B, the second pass recovered 10 labeled misses (1 account, 1 organization, 8 person spans) and introduced no observed new miss on these documents. For the separate 8B identification rerun, it recovered 7 (1 account, 6 person spans) and introduced no observed new miss. These are paired descriptive counts on the development sample, not independent generalization evidence. The two-pass method increased latency and the estimated number of overmasked spans for both models.
+In a separate paired chunk-size ablation on the same 40 documents, the 400-character pass created 62 input chunks, the 200-character pass created 120, and the combined 400/200 pass created 182. The saved 4B report was independently verified (62,360 bytes; SHA-256 `2c0fb98b628a16be49cfa31c9662683e61883dc18fa88c3c96e895fde9277f13`); the 8B report SHA-256 is `c31fb0b071b9f1d97fa6cd7255d54afdd4e5a43b2fa76f6057295f3e2f15bb9f`.
+
+| Model | Passes | Missed labels / 326 | Documents with any miss / 40 | Reported overmask spans* | Median (ms) | P90 (ms) | Mean (ms) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 4B | 400 | 22 | 17 | 12 | 2,363.50 | 3,722.15 | 2,547.32 |
+| 4B | 200 | 13 | 11 | 17 | 3,303.14 | 4,919.23 | 3,421.54 |
+| 4B | 400 + 200 | 12 | 11 | 22 | 6,126.50 | 8,477.62 | 6,172.21 |
+| 8B | 400 | 18 | 12 | 7 | 2,143.64 | 4,344.60 | 3,327.23 |
+| 8B | 200 | 14 | 10 | 9 | 2,955.75 | 5,719.11 | 5,218.53 |
+| 8B | 400 + 200 | 11 | 8 | 11 | 5,067.96 | 9,934.42 | 9,128.05 |
+
+\* `reported overmask spans` is a substring-based count that can double-count overlapping values, so it is not a deduplicated annotation-level false-positive measure. This report gives the lane summaries; paired tests are withheld for overmasking.
+
+For 4B, the 400/200 combination recovered 10 labeled misses versus a single 400 pass (1 `ACCOUNT`, 1 `ORG`, 8 `PERSON`), introduced none, and changed six documents from at least one miss to clear (none regressed; 11 still had misses; exact McNemar p=0.03125). The label-miss-rate change was −3.07 percentage points (95% paired bootstrap interval −4.57 to −1.54). Median latency rose by 3,763 ms.
+
+For 8B, 400/200 recovered 7 labels versus 400 (1 `ACCOUNT`, 6 `PERSON`), introduced none, and cleared four documents with no regressions (eight still had misses; exact McNemar p=0.125). The label-miss-rate change was −2.15 percentage points (95% interval −3.43 to −0.90). Median latency rose by 2,965 ms.
+
+Relative to a single 200 pass, the combined method recovered only 1 additional label for 4B (`ORG`) and 3 for 8B (`ORG`, `PERSON` twice), with no introduced label misses. It cleared zero additional documents for 4B and two for 8B (exact McNemar p=1.0 and 0.50 respectively). The label-miss-rate changes were −0.31 points for 4B (95% interval −0.63 to 0.00) and −0.92 points for 8B (−1.86 to 0.00). Median latency rose by 2,823 ms for 4B and 2,112 ms for 8B. The combined pass also runs substantially more inference chunks (182 across the 40 cases).
 
 Rules-only missed 112/326 labels and rules plus the sample-provided directory missed 54/326. Those baselines show that the synthetic per-document directory substantially helps this sample; it is an idealized directory source and does not establish real organization-directory coverage.
 

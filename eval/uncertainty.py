@@ -114,25 +114,44 @@ def _interval(draws, point):
             "ci95": [round(_percentile(ordered, .025), 6), round(_percentile(ordered, .975), 6)]}
 
 
-def paired_bootstrap(cases, first, second, *, draws=5000, seed=20261215):
-    """Paired percentile bootstrap, resampling documents within domain × language × label."""
+def _check_pairs(cases, first, second):
     if len(cases) != len(first) or len(cases) != len(second) or not cases:
-        raise ValueError("cases and both paired result lanes must have equal nonzero lengths")
-    groups = defaultdict(list)
-    for index, case in enumerate(cases):
-        groups[(case["domain"], case["lang"], bool(case["violates"]))].append(index)
-    if any(len(indices) < 2 for indices in groups.values()):
-        raise ValueError("need at least two documents per bootstrap stratum")
-    if type(draws) is not int or draws < 1:
-        raise ValueError('draws must be a positive integer')
+        raise ValueError('cases and both paired result lanes must have equal nonzero lengths')
     for case, left, right in zip(cases, first, second):
         if any(r.error or r.route not in ('api', 'local') for r in (left, right)):
             raise ValueError('failed document in comparison')
-        if left.labels != right.labels or any(r.prohibited != case['violates'] for r in (left, right)):
+        if left.labels != right.labels or any(r.prohibited is not case['violates'] for r in (left, right)):
             raise ValueError('document labels do not match')
     for lane in (first, second):
         if len({r.content_checked for r in lane}) != 1:
             raise ValueError('partial content coverage')
+
+
+def paired_document_misses(cases, first, second):
+    """Document-level changes in any residual label, with a two-sided exact McNemar test."""
+    _check_pairs(cases, first, second)
+    cleared = introduced = both = 0
+    for a, b in zip(first, second):
+        cleared += a.missed > 0 and b.missed == 0
+        introduced += a.missed == 0 and b.missed > 0
+        both += a.missed > 0 and b.missed > 0
+    # Condition on discordant pairs. With no discordance there is no evidence against symmetry.
+    n = cleared + introduced
+    tail = sum(math.comb(n, i) for i in range(min(cleared, introduced) + 1))
+    return {'cleared': cleared, 'introduced': introduced, 'both_with_misses': both,
+            'both_clear': len(cases) - n - both, 'mcnemar_exact_p': min(1.0, 2 * tail / (1 << n))}
+
+
+def paired_bootstrap(cases, first, second, *, draws=5000, seed=20261215):
+    """Paired percentile bootstrap, resampling documents within domain × language × label."""
+    _check_pairs(cases, first, second)
+    groups = defaultdict(list)
+    for index, case in enumerate(cases):
+        groups[(case['domain'], case['lang'], case['violates'])].append(index)
+    if any(len(indices) < 2 for indices in groups.values()):
+        raise ValueError('need at least two documents per bootstrap stratum')
+    if type(draws) is not int or draws < 1:
+        raise ValueError('draws must be a positive integer')
     rng = random.Random(seed)
     strata = [groups[key] for key in sorted(groups)]
     a, b = _metrics(cases, first), _metrics(cases, second)

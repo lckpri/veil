@@ -27,7 +27,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from eval.scoring import build_request, leak_check, over_mask  # noqa: E402
-from eval.uncertainty import clopper_pearson, paired_bootstrap, rows_from_safe_summary  # noqa: E402
+from eval.uncertainty import (  # noqa: E402
+    clopper_pearson, paired_bootstrap, paired_document_misses, rows_from_safe_summary,
+)
 from veil import local_llm  # noqa: E402
 from veil.config import Policy  # noqa: E402
 from veil.gateway import Pipeline  # noqa: E402
@@ -36,6 +38,16 @@ from veil.openai_fmt import OpenAIFormat  # noqa: E402
 DOMAINS = ('finance', 'healthcare', 'legal', 'hr', 'software')
 SPLITS = ('dev', 'hard_dev')
 SEED = 'veil-gpu-v2:'
+CHUNK_LANES = {
+    'one_pass_400': (400,),
+    'one_pass_200': (200,),
+    'two_pass_400_200': (400, 200),
+}
+CHUNK_PAIRS = {
+    '400_vs_200': ('one_pass_400', 'one_pass_200'),
+    '400_vs_400_200': ('one_pass_400', 'two_pass_400_200'),
+    '200_vs_400_200': ('one_pass_200', 'two_pass_400_200'),
+}
 
 
 def cuda_library_dirs(site_packages=None):
@@ -164,12 +176,14 @@ def compare_passes(first, second):
 
 def summarize(rows, check_content=False):
     ok = [r for r in rows if not r.error]
+    by_type = Counter()
+    for row in ok:
+        by_type.update(row.missed_by_type)
     result = {'attempts': len(rows), 'errors': len(rows) - len(ok),
               'latency': timing([1000 * r.seconds for r in ok]),
               'labels_scored': sum(r.labels for r in ok), 'missed': sum(r.missed for r in ok),
               'documents_with_misses': sum(r.missed > 0 for r in ok),
-              'missed_by_type': dict(Counter(t for r in ok for t, count in r.missed_by_type.items()
-                                             for _ in range(count))),
+              'missed_by_type': dict(by_type),
               'overmasked': sum(r.overmasked for r in ok)}
     if check_content:
         external = [r for r in ok if r.route == 'api']
@@ -248,17 +262,22 @@ class Device:
         self.peak = max(self.peak, sum(own))
 
 
-def benchmark(cases, path='', content=False, pair=False, sample_device=None):
+def benchmark(cases, path='', content=False, pair=False, sample_device=None, chunk_ablation=False):
+    if chunk_ablation and (not path or content or pair):
+        raise ValueError('chunk ablation requires a model and excludes content/pair stages')
     mask_types = yaml.safe_load((ROOT / 'policy.yaml').read_text(encoding='utf-8'))['mask_types']
     policies = yaml.safe_load((ROOT / 'eval/domains.yaml').read_text(encoding='utf-8'))
     report = {'sample_count': len(cases), 'labels': sum(len(c['secrets']) for c in cases),
               'sample_sha256': hashlib.sha256(json.dumps(cases, sort_keys=True).encode()).hexdigest()}
     lanes = [('rules', '', False, (), ''), ('rules_dict', '', True, (), '')]
-    if path:
+    if chunk_ablation:
+        lanes.extend((name, path, True, sizes, '') for name, sizes in CHUNK_LANES.items())
+    elif path:
         lanes += [('one_pass', path, True, (400,), ''), ('two_pass', path, True, (400, 200), '')]
         if content:
             lanes += [(m, path, True, (400, 200), m) for m in ('fast', 'cascade')]
     previous = None
+    saved_rows = {}
     for name, model, use_dict, chunks, method in lanes:
         clear_caches()
         # Isolated benchmark process only. The normal gateway doesn't accept a chunk_sizes argument.
@@ -275,7 +294,7 @@ def benchmark(cases, path='', content=False, pair=False, sample_device=None):
             report[name]['document_counts'] = [
                 {'position': i, 'domain': c['domain'], 'split': c['split'], 'lang': c['lang'],
                  'prohibited': r.prohibited, 'labels': r.labels,
-                 'missed_by_type': dict(Counter(t for _, t in r.misses)),
+                 'missed_by_type': r.missed_by_type,
                  'missed': r.missed, 'overmasked': r.overmasked,
                  'seconds': round(r.seconds, 6), 'route': r.route,
                  'content_checked': r.content_checked, 'uncertain': r.uncertain,
@@ -293,14 +312,24 @@ def benchmark(cases, path='', content=False, pair=False, sample_device=None):
             if name == 'cascade':
                 report['route_differences'] = sum(a.route != b.route for a, b in zip(previous, rows))
                 report['mask_differences'] = sum(a.misses != b.misses for a, b in zip(previous, rows))
+            if name in CHUNK_LANES:
+                report[name]['chunk_sizes'] = list(chunks)
+                saved_rows[name] = rows
             previous = rows
         print(f'{name}: {len(rows)} samples', file=sys.stderr, flush=True)
+    if chunk_ablation:
+        report['pass_comparisons'] = {
+            key: compare_passes(saved_rows[first], saved_rows[second])
+            for key, (first, second) in CHUNK_PAIRS.items()
+        }
     return report
 
 
 def validated_lane(document, name):
     """Reject missing data, failed decisions, reordered rows and conflicting totals."""
     lane = document[name]
+    if not isinstance(lane, dict):
+        raise ValueError('invalid lane record')
     if (type(document.get('sample_count')) is not int or type(document.get('labels')) is not int
             or type(lane.get('attempts')) is not int or lane.get('errors') != 0
             or type(lane.get('errors')) is not int):
@@ -312,6 +341,11 @@ def validated_lane(document, name):
         raise ValueError('incomplete document vector')
     cases, rows = rows_from_safe_summary(records)
     content = name in ('fast', 'cascade')
+    # The first offline ablation used the lane name alone. New reports also
+    # record the configuration once per lane, not once per document.
+    if name in CHUNK_LANES and 'chunk_sizes' in lane:
+        if lane['chunk_sizes'] != list(CHUNK_LANES[name]):
+            raise ValueError('inconsistent chunk sizes')
     if any(r.content_checked != content for r in rows):
         raise ValueError('unexpected content coverage')
     if sum(r.labels for r in rows) != document.get('labels'):
@@ -329,12 +363,16 @@ def validated_lane(document, name):
 def bootstrap_report(path, draws=5000, seed=20261215):
     """CPU-only paired inference from a previously saved aggregate report."""
     document = json.loads(path.read_text(encoding='utf-8'))
-    if not any(name in document for name in ('rules', 'rules_dict', 'one_pass', 'two_pass', 'fast', 'cascade')):
+    lane_names = ('rules', 'rules_dict', 'one_pass', 'two_pass', 'fast', 'cascade', *CHUNK_LANES)
+    if not isinstance(document, dict) or not any(name in document for name in lane_names):
         raise ValueError('report contains no benchmark lanes')
     results, parsed, invalid = {}, {}, {}
-    comparisons = [('rules', 'rules_dict'), ('rules_dict', 'one_pass'),
-                   ('one_pass', 'two_pass'), ('fast', 'cascade')]
-    for name in ('rules', 'rules_dict', 'one_pass', 'two_pass', 'fast', 'cascade'):
+    comparisons = [('rules', 'rules_dict'), ('fast', 'cascade')]
+    if 'one_pass' in document or 'two_pass' in document:
+        comparisons.extend([('rules_dict', 'one_pass'), ('one_pass', 'two_pass')])
+    if any(name in document for name in CHUNK_LANES):
+        comparisons.extend(CHUNK_PAIRS.values())
+    for name in lane_names:
         if name not in document:
             continue
         lane = document[name]
@@ -361,10 +399,10 @@ def bootstrap_report(path, draws=5000, seed=20261215):
     for first, second in comparisons:
         key = f'{first}_vs_{second}'
         if first not in document or second not in document:
-            present = first if first in document else second if second in document else None
-            if present is not None:
-                missing = second if present == first else first
-                results[key] = {'withheld': f'missing lane: {missing}'}
+            if first not in document and second not in document:
+                continue
+            missing = second if first in document else first
+            results[key] = {'withheld': f'missing lane: {missing}'}
             continue
         if first in invalid or second in invalid:
             results[key] = {'withheld': invalid.get(first) or invalid[second]}
@@ -375,9 +413,16 @@ def bootstrap_report(path, draws=5000, seed=20261215):
             results[key] = {'withheld': 'document metadata or order differs'}
             continue
         try:
-            results[key] = paired_bootstrap(cases, a, b, draws=draws, seed=seed)
+            changes = paired_document_misses(cases, a, b)
         except ValueError as exc:
             results[key] = {'withheld': str(exc)}
+            continue
+        try:
+            results[key] = paired_bootstrap(cases, a, b, draws=draws, seed=seed)
+        except ValueError as exc:
+            # A singleton stratum prevents a bootstrap, not descriptive pairing.
+            results[key] = {'withheld': str(exc)}
+        results[key]['document_misses'] = changes
     return results
 
 
@@ -395,9 +440,11 @@ def main():
     parser.add_argument('--splits', nargs='+', choices=SPLITS, default=SPLITS)
     parser.add_argument('--content', action='store_true')
     parser.add_argument('--pair', action='store_true')
+    parser.add_argument('--chunk-ablation', action='store_true',
+                        help='Compare one 400, one 200, and combined 400/200 character passes')
     args = parser.parse_args()
     if args.bootstrap_report:
-        if args.rules_only or args.model or args.gpu is not None or args.content or args.pair:
+        if args.rules_only or args.model or args.gpu is not None or args.content or args.pair or args.chunk_ablation:
             parser.error('--bootstrap-report cannot be combined with model or benchmark options')
         if args.bootstrap_draws < 100:
             parser.error('--bootstrap-draws must be at least 100')
@@ -407,6 +454,8 @@ def main():
         parser.error('Specify --rules-only, --model, or --bootstrap-report')
     if args.n_per_cell < 1 or (args.model and args.gpu is None):
         parser.error('Specify a positive sample count and an explicit --gpu for a model run')
+    if args.chunk_ablation and (args.rules_only or args.content or args.pair):
+        parser.error('--chunk-ablation requires --model and excludes --rules-only, --content and --pair')
     if args.rules_only and (args.content or args.pair or args.gpu is not None):
         parser.error('--rules-only does not run model stages')
     os.environ.pop('VEIL_LLM_CACHE', None)
@@ -429,7 +478,8 @@ def main():
         device.sample()
         if device.peak * 2**20 < .75 * path.stat().st_size:
             raise RuntimeError('Insufficient model offload; refusing a CPU fallback benchmark')
-        result = benchmark(cases, str(path), args.content, args.pair, device.sample)
+        result = benchmark(cases, str(path), args.content, args.pair, device.sample,
+                           chunk_ablation=args.chunk_ablation)
         result.update(weight_sha256=fingerprint, llama_cpp_python=llama_cpp.__version__,
                       load_s=round(load_s, 3), sampled_process_mib=device.peak)
         print(json.dumps(result, sort_keys=True))

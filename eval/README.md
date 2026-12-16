@@ -44,7 +44,18 @@ for size in 4B 8B; do
 done
 ```
 
-每次都跑两组规则基线。`one_pass` 在名单基础上加入快速实体识别，按约 400 字符分块。`two_pass` 再按约 200 字符分块，合并两次结果。分块优先保留完整句子，每遍可能需要多次推理。实验只在独立进程内临时改变分块设置。
+每次基准都会跑两组规则基线。`one_pass` 用约 400 字符分块，`two_pass` 合并 400 与 200 两种切分。使用 `--chunk-ablation` 可将其拆成 400 单遍、200 单遍和 400+200 双遍，单独测识别延迟与估计误伤。模型运行需照常遵守资源保护条件。
+
+```bash
+# 每档模型单独启动新进程，串行执行
+python -I -B eval/bench_gpu.py --model models/Qwen3-4B-Q4_K_M.gguf --gpu 0 --chunk-ablation > eval/out/chunk-4B.json
+python -I -B eval/bench_gpu.py --model models/Qwen3-8B-Q4_K_M.gguf --gpu 0 --chunk-ablation > eval/out/chunk-8B.json
+
+# CPU-only 分层配对 bootstrap
+python -I -B eval/bench_gpu.py --bootstrap-report eval/out/chunk-4B.json --bootstrap-draws 10000
+```
+
+该三组消融区分小分块收益和合并两种切分后的增益，仍属于开发集探索。它不执行内容分类或并发请求。报告含无正文及无源 ID 的逐文档漏检数、标签数、位置和实际 chunk 设置。相同运行内比较配置时可复算配对 bootstrap；各层只有两份样本，区间分辨率有限。总标签漏检数降低也不保证有漏检的文档数下降，因此配对报告同时列出文档清除数、回退数和精确 McNemar 结果。
 
 `--content` 再分别运行双遍识别加快速内容检查（`fast`），以及双遍识别加快速检查和按需复核（`cascade`）。识别类型来自 [policy.yaml](../policy.yaml)，行业内容策略来自 [domains.yaml](domains.yaml)。不加载单位字典文件，不启用密级关键词拦截或上下文泛化。两个内容组都将违规和不确定的请求转本地。
 

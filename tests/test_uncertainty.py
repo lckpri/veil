@@ -1,7 +1,24 @@
 import unittest
 from types import SimpleNamespace
 
-from eval.uncertainty import clopper_pearson, paired_bootstrap, rows_from_safe_summary
+from eval.uncertainty import clopper_pearson, paired_bootstrap, paired_document_misses, rows_from_safe_summary
+
+
+def test_exact_document_mcnemar_counts_only_discordant_pairs():
+    cases = [{'violates': False}] * 10
+
+    def row(misses):
+        return SimpleNamespace(labels=3, missed=misses, route='api', error=False,
+                               prohibited=False, content_checked=False)
+
+    # Seven clear, one regresses, one retains a miss, one stays clear.
+    a = [row(2)] * 7 + [row(0), row(2), row(0)]
+    b = [row(0)] * 7 + [row(1), row(1), row(0)]
+    expected = {'cleared': 7, 'introduced': 1, 'both_with_misses': 1,
+                'both_clear': 1, 'mcnemar_exact_p': 18 / 256}
+    assert paired_document_misses(cases, a, b) == expected
+    assert paired_document_misses(cases, b, a) == dict(expected, cleared=1, introduced=7)
+    assert paired_document_misses(cases, a, a)['mcnemar_exact_p'] == 1
 
 
 class BootstrapTests(unittest.TestCase):
