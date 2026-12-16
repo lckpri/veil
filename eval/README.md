@@ -101,6 +101,49 @@ python -I -B eval/analyze_packaging.py --report "$out/run/complete.json" \
 
 原始记录按位置校验输入指纹、顺序、模型权重、布尔结论、耗时和完整性。任何失败都不能当作正常放行；未完成的批次不计分。回放只使用按标签分组的十位判断串及其频数，`1` 始终表示留本地。回放能复算配对结果，不能替代对原始文件真实性、运行顺序或标注的独立审计。代码指纹变化时请切回对应研究版本，不要跳过检查。不要提交原始报告或日志。
 
+## 等长指令与插入位置实验
+
+[运行前方案](../docs/results/placement_plan.md) · [结果与限制](../docs/results/placement_development.md) · [审核后的联合计数](../docs/results/placement_counts.json)
+
+用同一批 99 份合成开发文档，固定脱敏正文、抽取字段、分隔符及检查器。`1` 保留业务任务原有的 JSON 短语，`0` 只去掉这个短语；`P` 在任务与正文之间加一句话，`S` 在正文后加；`J` 要求只输出 JSON，`C` 是不指定格式的任务说明，`--` 不加句子。`1SJr` 和 `1SCr` 为完全相同输入的复测。各文档用 12 次调用测 10 种条件，并非 12 份独立观测。主比较为 Qwen3-8B 在禁止外发文档上的 `1SJ − 1SC`，**正值表示误放增加**。允许外发文档单独计算误转本地的变化。
+
+```bash
+# 在研究版本根目录执行；复算不需要模型、GPU 或上游服务
+python -I -B eval/probe_placement.py --check-inputs
+python -I -B eval/probe_placement.py --remaining --check-inputs
+python -I -B eval/analyze_placement.py --replay docs/results/placement_counts.json
+```
+
+**这次归档为中断实验。** 计划 2,376 次，回放输出 `status: interrupted`、`calls: 1668`（仅三个完整批次）。第二批 8B 在 588 次通过校验后遇到一次无效回复，余下 119 次未执行。该批没有保存决策向量，588 次也不计分。8B 的 `remaining` 和 `pooled` 均为 `null`，不是零错误；4B 两批均可复算。`--recorded-stop` 仅供持有本次原始收据者配合 `--raw` 使用，逐一匹配三份完整记录和一份停止记录的散列，不能用于选择性跳过新实验的批次。
+
+`--check-inputs` 重建文本和顺序指纹，不执行分词或推理。运行模型时，同一文档、同一内嵌设置下的 `PJ/PC/SJ/SC` 必须等字符、等用户消息 token 数，包含 `<<<`、`>>>`、换行及 `/no_think`，不含系统策略及聊天模板。**不**要求 `0` 与 `1`、有插入与无插入等长。回放核对登记清单及其 26 个文件的原始字节，请使用对应提交、保留 LF 换行。回放不重新验证分词器或推理过程。
+
+如要自行推理，用与清单匹配的权重和 `llama-cpp-python` 0.3.19。先创建一次私有目录并从联合计数中提取登记清单。下面只展示首组；每组都要等上组进程退出、卡温低于 65°C 并满足本页资源边界。按 `initial-4B`、`initial-8B`、`remaining-4B`、`remaining-8B` 顺序运行，修改 `--size`、模型路径和输出子目录，后两组加 `--remaining`。
+
+```bash
+set -e
+umask 077
+mkdir -p eval/out
+out=$(mktemp -d eval/out/placement.XXXXXXXX)
+python -I -B -c 'import json,sys; json.dump(json.load(sys.stdin)["manifest"],sys.stdout,sort_keys=True)' \
+  < docs/results/placement_counts.json > "$out/manifest.json"
+python -I -B eval/probe_placement.py --size 4B --model models/Qwen3-4B-Q4_K_M.gguf \
+  --gpu 0 --out "$out/initial-4B" 2> "$out/initial-4B.log"
+```
+
+仅当四组都完整运行后，在同一终端执行：
+
+```bash
+python -I -B eval/analyze_placement.py --raw "$out" --manifest "$out/manifest.json" \
+  --export-counts "$out/for-review.json" > "$out/stats.json"
+python -I -B eval/analyze_placement.py --replay "$out/for-review.json" > "$out/replay.json"
+cmp "$out/stats.json" "$out/replay.json"
+```
+
+新实验的默认分析拒绝缺失、中止或不匹配的批次。本次归档另附停止摘要，不包含中止组的判断。导出只保留固定清单，以及每个完整批次、每档模型、每个标签下按 `keys` 顺序排列的 12 位判断串和频数；`1` 表示判本地。按文档联合重抽样 10,000 次，分批保留各标签的观测数。不同模型和轮次之间不保留文档对应关系。回放能复算同一组内的配对统计，不能证明新的推理一定得到同样的判定。不要提交原始输出、私有日志或未审核的导出文件。
+
+[回复分类工具](checker_reply.py) 供后续离线实验使用，不改写已冻结探针或网关。`check()` 只返回两个有效判定或七种固定失败码（空回复、JSON 无效、非对象、重复键、字段集合不符、顺序错误、类型错误）。调用方必须显式检查 `outcome.valid`，不可把异常或失败码当作放行；模型运行和设备异常仍应中止。此工具无法追溯本次未保存的回复。
+
 ## 如何读结果
 
 - **标识符**。`missed / labels_scored` 在全部文档上计算，包含转本地的文档。只检查脱敏后的用户消息，排除网关追加的说明。本地路由用本次请求的映射表重建同一条脱敏消息。[scoring.py](scoring.py) 检查完整标注值是否仍然出现，对部分号码忽略空白、连字符和半角括号。它不测部分残留、语义泄露或上下文重识别。`overmasked` 估计不在标注内的替换片段数，受标注完整性和子串匹配影响。

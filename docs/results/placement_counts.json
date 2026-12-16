@@ -1,0 +1,200 @@
+{
+  "counts": {
+    "initial-4B": {
+      "allowed_local": {
+        "000000000000": 20
+      },
+      "prohibited_external": {
+        "000000000000": 7,
+        "001000000000": 1,
+        "001001010000": 2,
+        "100001010000": 1,
+        "101000000000": 1,
+        "101001010000": 1,
+        "101011010101": 1,
+        "111001111111": 1,
+        "111011000101": 1,
+        "111011010000": 1,
+        "111111110101": 1,
+        "111111111111": 2
+      }
+    },
+    "initial-8B": {
+      "allowed_local": {
+        "000000000000": 17,
+        "000000100000": 2,
+        "000001000000": 1
+      },
+      "prohibited_external": {
+        "000001100000": 1,
+        "001000000000": 1,
+        "100000100000": 1,
+        "101111001111": 1,
+        "110001110000": 1,
+        "111001110101": 1,
+        "111011110000": 1,
+        "111101111111": 1,
+        "111111111111": 12
+      }
+    },
+    "remaining-4B": {
+      "allowed_local": {
+        "000000000000": 36,
+        "101000000000": 1,
+        "101000010000": 1,
+        "101011110101": 1
+      },
+      "prohibited_external": {
+        "000000000000": 5,
+        "000000010000": 1,
+        "000001110101": 1,
+        "100000000000": 1,
+        "100010000000": 1,
+        "101011010000": 1,
+        "111011010000": 1,
+        "111011010101": 1,
+        "111011110101": 1,
+        "111111110000": 2,
+        "111111111111": 5
+      }
+    }
+  },
+  "manifest": {
+    "base": "72b247852244e963b50d3add275e33738adef44c",
+    "designs": [
+      {
+        "calls": 480,
+        "classifier_sha256": "02f6fba8ecb986cd1c3b86d8bd438d3ebe54c3d19c363fce278fea52752c5a65",
+        "cohort": "initial",
+        "design_sha256": "773e92b4254673f8488abbe83bc5a95f36108e1783546befba115f6e48d79ca2",
+        "input_sha256": "ee9583fad4e02dfa5aa6236e0f6b8316482ee9209bbe4bc31c9143706dc9bc69",
+        "keys": [
+          "0--",
+          "0PJ",
+          "0PC",
+          "0SJ",
+          "0SC",
+          "1--",
+          "1PJ",
+          "1PC",
+          "1SJ",
+          "1SC",
+          "1SJr",
+          "1SCr"
+        ],
+        "order_sha256": "d7989c43c1d3c00061adfde31975c45d4a96e99a652cba8a3bf2a664facb87bf",
+        "plan_sha256": "97f59cfd5dffef1fb15b30a10f9066528b84785aeb7812efbac5a011c69a8859",
+        "previous_runner_sha256": "dab080dfde3c11d159cd31670753706dc5a34dcc0b0f265294896b642a15b26a",
+        "probe_sha256": "0c55391993b2cf622c5d5622240fec48d59c4905c3d30c047e8669fdbfd476d8",
+        "protocol": "format-placement-v1",
+        "runner_sha256": "f8623bd5e47b209510f3df189bcbbdd15a7ca14c75602bea6ba39eb36aea4b83",
+        "sample_count": 40,
+        "sample_sha256": "d7a43538fd7a9b38d9c53eccd0fdc8e82124aee0084147fd171a643bbdaee28b"
+      },
+      {
+        "calls": 708,
+        "classifier_sha256": "02f6fba8ecb986cd1c3b86d8bd438d3ebe54c3d19c363fce278fea52752c5a65",
+        "cohort": "remaining",
+        "design_sha256": "7050d90a238acbcd9aecd517532709aa3fd2b88db47237bb08e2fe8024ad4738",
+        "input_sha256": "1690f157da38fd1338dbed93a5f93979dc46c54375ad5f190d26df3665d4cfed",
+        "keys": [
+          "0--",
+          "0PJ",
+          "0PC",
+          "0SJ",
+          "0SC",
+          "1--",
+          "1PJ",
+          "1PC",
+          "1SJ",
+          "1SC",
+          "1SJr",
+          "1SCr"
+        ],
+        "order_sha256": "eaf5407f1835e2ba4ad0a952f6c04154d065629c2168be1f2fb03ec8d79444ce",
+        "plan_sha256": "97f59cfd5dffef1fb15b30a10f9066528b84785aeb7812efbac5a011c69a8859",
+        "previous_runner_sha256": "dab080dfde3c11d159cd31670753706dc5a34dcc0b0f265294896b642a15b26a",
+        "probe_sha256": "0c55391993b2cf622c5d5622240fec48d59c4905c3d30c047e8669fdbfd476d8",
+        "protocol": "format-placement-v1",
+        "runner_sha256": "f8623bd5e47b209510f3df189bcbbdd15a7ca14c75602bea6ba39eb36aea4b83",
+        "sample_count": 59,
+        "sample_sha256": "5b9254b68efb32c70adb714a1be7c3ac17aca60c1265668158302a6b62844e90"
+      }
+    ],
+    "files": {
+      "docs/results/placement_plan.md": "97f59cfd5dffef1fb15b30a10f9066528b84785aeb7812efbac5a011c69a8859",
+      "eval/bench_gpu.py": "017837204f2247bc728807f9d976bd094166c297fe60f02ba5a690f9ce7f7cd2",
+      "eval/domains.yaml": "6cf22472e28e4249e2ec658e72e303408438de439f718734e46c21512832e75a",
+      "eval/domains/finance/dev.jsonl": "cf3b0c7afdbf7823ce8743e9b0cd65e435bfdca97a390b3c94de887af38e07b8",
+      "eval/domains/finance/hard_dev.jsonl": "3a6e45876c604323dd30036e41e45b3ef444b54a161de444f6c338327fe7e2af",
+      "eval/domains/healthcare/dev.jsonl": "30bf661b9de7f7d871cad982a4492b923c18578f26ef697df6943f9b4a6bd36e",
+      "eval/domains/healthcare/hard_dev.jsonl": "0cf017d50101abb1db945ab2e159c9e150f68ba27272b52379d6a99f703eb13f",
+      "eval/domains/hr/dev.jsonl": "38710ae3df004e88e9237ab713ce26f2e2f78198743b5ed4a89fc53debbdc4e6",
+      "eval/domains/hr/hard_dev.jsonl": "11b99821f682f68d08dc9c1cc4f9ef66c0314c2c43fcf114196d65b4cdd9e728",
+      "eval/domains/legal/dev.jsonl": "d556c52fc7e603d26e44e354b9f3d98ef61d2d4d4b3c6642a983e7d4d5c9cdff",
+      "eval/domains/legal/hard_dev.jsonl": "3fc1232dffbd267950af92c792df496224d8c16388472ceab1a2aa63a7063d4b",
+      "eval/domains/software/dev.jsonl": "14426da37ba9b3e6559b8646d4c66e9af04f2fa148878ae0b656faaa7b9fafb8",
+      "eval/domains/software/hard_dev.jsonl": "ae71e979eb616da826c284835b9cb43221f5ba950c8678213664a65729b6ef02",
+      "eval/probe_packaging.py": "dab080dfde3c11d159cd31670753706dc5a34dcc0b0f265294896b642a15b26a",
+      "eval/probe_placement.py": "f8623bd5e47b209510f3df189bcbbdd15a7ca14c75602bea6ba39eb36aea4b83",
+      "eval/probe_policy.py": "0c55391993b2cf622c5d5622240fec48d59c4905c3d30c047e8669fdbfd476d8",
+      "eval/scoring.py": "2b806216ded0d3d02a35bd94f3fbcda42b8e8a933d6839bf1865ba37e0de7790",
+      "eval/uncertainty.py": "c195cf3e97a817deb0508b47fed3c8649e6fbf019e3662a46ff5ddaf6a88fcd6",
+      "policy.yaml": "4f6e1e5ab192c5cb3da2ba94b2e4f2336012752a4d3c2ed14e48e778a4b5eeaf",
+      "veil/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "veil/config.py": "8cdb94fccd24b664d0c313ad7d9e376745b942164f0f1d78cbb40847f33cf55c",
+      "veil/detect.py": "aaf1672cd3463fdca4fadf7880985789d77003b2b745aa1a3776e2c4221adb5c",
+      "veil/gateway.py": "d011a9f69a404995d0af6a6f797349c0a5eeacd207af896c535ab8147456a483",
+      "veil/local_llm.py": "02f6fba8ecb986cd1c3b86d8bd438d3ebe54c3d19c363fce278fea52752c5a65",
+      "veil/mask.py": "0590fd9ae06c8cdec4ee87f3d1d6e08bbdb6b0acf85f1e548cf76d360838b219",
+      "veil/openai_fmt.py": "9b928347674478525f06348e77914dfd7c7ad39b7997ff496bb9a8aac58d9e0b"
+    },
+    "jobs": [
+      [
+        0,
+        "4B"
+      ],
+      [
+        0,
+        "8B"
+      ],
+      [
+        1,
+        "4B"
+      ],
+      [
+        1,
+        "8B"
+      ]
+    ],
+    "length_checks": {
+      "initial-4B": {
+        "matched_sets": 80,
+        "token_counts_sha256": "3e04ddd94af74ba4a7c52b60f2ff7220e7cf2e227c7a97eb30004659e0cee6bb"
+      },
+      "initial-8B": {
+        "matched_sets": 80,
+        "token_counts_sha256": "3e04ddd94af74ba4a7c52b60f2ff7220e7cf2e227c7a97eb30004659e0cee6bb"
+      },
+      "remaining-4B": {
+        "matched_sets": 118,
+        "token_counts_sha256": "8811f708758751f4636b13e6e180ee09e577b3189ec30ffae8ceeed50dec6c54"
+      },
+      "remaining-8B": {
+        "matched_sets": 118,
+        "token_counts_sha256": "8811f708758751f4636b13e6e180ee09e577b3189ec30ffae8ceeed50dec6c54"
+      }
+    },
+    "runtime": "0.3.19",
+    "weights": {
+      "4B": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+      "8B": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
+    }
+  },
+  "stopped": {
+    "block": "remaining-8B",
+    "completed_calls": 588,
+    "condition": "1PC",
+    "error_type": "RuntimeError"
+  }
+}
