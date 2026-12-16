@@ -144,6 +144,24 @@ cmp "$out/stats.json" "$out/replay.json"
 
 [回复分类工具](checker_reply.py) 供后续离线实验使用，不改写已冻结探针或网关。`check()` 只返回两个有效判定或七种固定失败码（空回复、JSON 无效、非对象、重复键、字段集合不符、顺序错误、类型错误）。调用方必须显式检查 `outcome.valid`，不可把异常或失败码当作放行；模型运行和设备异常仍应中止。此工具无法追溯本次未保存的回复。
 
+## 多次检查的判定组合
+
+[配对分析与局限](../docs/results/decision_signatures.md) · [分析程序](analyze_signatures.py) · [独立真值表测试](../tests/test_signatures.py)
+
+```bash
+# 在仓库根目录执行，仅需 Python 标准库。只读取五份已审核的汇总计数。
+python -I -B eval/analyze_signatures.py
+# 重新生成图并与归档版逐字节比对（不覆盖仓库文件）
+python -I -B eval/plot_signatures.py | cmp - docs/results/decision_signatures.svg
+```
+
+一份文档在同一模型、同一轮实验的各个输入版本下产生一串二元判定，`1` 表示留本地。程序先校验文件的 SHA-256，再按这串判定合并频数。主分析排除重复调用；`repeat_inclusive_frontier` 将其作为额外判定位做敏感性分析，不增加文档数。`packaging` 和 `placement` 不拼接，8B 位置实验的第二批、合计和跨批结果均留空。
+
+- `frontiers` 的每个变化点是 **[允许文档误转上限，最少违规误放数]**，两点之间沿用前一点的值。具体规则的错误对（如 `all_views_or`）则按 **[违规误放数，允许文档误转数]** 排列；`all_external_pattern` 等一致判定的计数按 **[禁止文档数，允许文档数]** 排列。
+- `joint_caps` 用两批标签，求同一规则在每批分别满足误转上限时的最低合计误放数；`transfer` 只用 A 批选 OR 组合，在 B 批回放该组合和同期并列的组合。两者都不是独立盲测。0%、5%、10% 仅用于事后分析，不是合规阈值。
+- `anchored_or` 必须保留完整请求初筛的所有本地判定，只允许把拟外发改为留本地。分别报告至多加一次检查和不限制额外视图数时的最优结果。`feasible: 0` 表示连原判定都超出上限，两个最优结果均为 `null`，不是零误放。整项 `anchored_or: null` 表示批次不全，未计算。
+- 包装实验的 `task_retaining` 只看原任务仍在的四个判定，`fixed_four` 列出所有含完整请求的四判定组合，`matched_votes` 固定投票门槛后只替换其中一个判定。固定判定数不等于固定 token 数或推理时延。
+
 ## 如何读结果
 
 - **标识符**。`missed / labels_scored` 在全部文档上计算，包含转本地的文档。只检查脱敏后的用户消息，排除网关追加的说明。本地路由用本次请求的映射表重建同一条脱敏消息。[scoring.py](scoring.py) 检查完整标注值是否仍然出现，对部分号码忽略空白、连字符和半角括号。它不测部分残留、语义泄露或上下文重识别。`overmasked` 估计不在标注内的替换片段数，受标注完整性和子串匹配影响。

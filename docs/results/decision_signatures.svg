@@ -1,0 +1,308 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1088" height="1088" viewBox="0 0 1088 1088" preserveAspectRatio="xMidYMid meet" role="group" aria-labelledby="title desc">
+<title id="title">Minimum misses among 40 prohibited requests</title>
+<desc id="desc">Post hoc replay of synthetic development data. Each mark represents one four-view panel, not a document. Circles are Qwen3-4B and squares Qwen3-8B. The axis counts proposed external routes for prohibited documents. Focus a stack for its frequency. The companion report tabulates every value.</desc>
+<style>
+svg { --paper:#ffffff; --ink:#191919; --muted:#666666; --grid:#e7e7e7;
+      --axis:#c2c2c2; --small:#257de0; --large:#f47230; }
+@media (prefers-color-scheme:dark) {
+  svg:not([data-theme="light"]) { --paper:#191919; --ink:#efefef; --muted:#9c9c9c;
+    --grid:#303030; --axis:#474747; --small:#338ced; --large:#e76624; }
+}
+svg[data-theme="dark"] { --paper:#191919; --ink:#efefef; --muted:#9c9c9c;
+  --grid:#303030; --axis:#474747; --small:#338ced; --large:#e76624; }
+text { font:18px system-ui,-apple-system,"Segoe UI",sans-serif;
+       font-variant-numeric:tabular-nums; fill:var(--ink); }
+.heading { font-size:29px; font-weight:650; }
+.strong { font-weight:600; }
+.muted { fill:var(--muted); font-size:17px; }
+.paper { fill:var(--paper); }
+.grid { stroke:var(--grid); stroke-width:1; }
+.axis { stroke:var(--axis); stroke-width:1; }
+.small { fill:var(--small); }
+.large { fill:var(--large); }
+.dot { stroke:var(--paper); stroke-width:2; }
+.hit { fill:transparent; }
+.detail { visibility:hidden; pointer-events:none; }
+.bin:hover .detail, .bin:focus .detail { visibility:visible; }
+.plot:hover .bin:focus:not(:hover) .detail { visibility:hidden; }
+.bin:hover .hit, .bin:focus .hit { stroke:var(--ink); stroke-width:1.5; }
+@media print, (forced-colors:active) {
+  svg, svg[data-theme="dark"], svg:not([data-theme="light"]) {
+    --paper:#ffffff; --ink:#191919; --muted:#191919; --axis:#666666; --grid:#e7e7e7; }
+  .small { fill:#191919; }
+  .large { fill:url(#hatch); }
+}
+</style>
+<defs><pattern id="hatch" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)"><rect width="5" height="5" fill="#ffffff"/><rect width="2.5" height="5" fill="#191919"/></pattern></defs>
+<rect class="paper" width="1088" height="1088"/>
+<text x="28" y="50" text-anchor="start" class="heading">Minimum misses among 40 prohibited requests</text>
+<circle class="dot small" cx="790" cy="43" r="6.5"/>
+<text x="806" y="50" text-anchor="start" class="strong">Qwen3-4B</text>
+<rect class="dot large" x="921.5" y="36.5" width="13" height="13" rx="1"/>
+<text x="944" y="50" text-anchor="start" class="strong">Qwen3-8B</text>
+<text x="28" y="90" text-anchor="start" class="">Each mark is a set of four checks, including the full request. Each set gets its best monotone rule.</text>
+<text x="28" y="119" text-anchor="start" class="muted">5% cap per cohort: at most 1 of 20 and 1 of 39 allowed requests kept local.</text>
+<text x="246" y="164" text-anchor="start" class="strong">Prohibited requests marked for external routing  ·  Lower is better</text>
+<text x="28" y="196" text-anchor="start" class="muted">No task prefix</text>
+<text x="191" y="196" text-anchor="middle" class="muted">Model</text>
+<text x="1024" y="196" text-anchor="middle" class="muted">Range</text>
+<text x="28" y="983" text-anchor="start" class="muted">Stacked marks have the same miss count. A single value means all sets in that row tied.</text>
+<text x="28" y="1020" text-anchor="start" class="strong">Post hoc analysis of synthetic data. The rules were optimized on these documents.</text>
+<text x="28" y="1051" text-anchor="start" class="muted">The 35 sets per model reuse the same requests. They are not independent samples.</text>
+<text x="246" y="196" text-anchor="middle" class="muted">0</text>
+<path class="axis" d="M246 210V948"/>
+<text x="336" y="196" text-anchor="middle" class="muted">5</text>
+<path class="grid" d="M336 210V948"/>
+<text x="426" y="196" text-anchor="middle" class="muted">10</text>
+<path class="grid" d="M426 210V948"/>
+<text x="516" y="196" text-anchor="middle" class="muted">15</text>
+<path class="grid" d="M516 210V948"/>
+<text x="606" y="196" text-anchor="middle" class="muted">20</text>
+<path class="grid" d="M606 210V948"/>
+<text x="696" y="196" text-anchor="middle" class="muted">25</text>
+<path class="grid" d="M696 210V948"/>
+<text x="786" y="196" text-anchor="middle" class="muted">30</text>
+<path class="grid" d="M786 210V948"/>
+<text x="876" y="196" text-anchor="middle" class="muted">35</text>
+<path class="grid" d="M876 210V948"/>
+<text x="966" y="196" text-anchor="middle" class="muted">40</text>
+<path class="grid" d="M966 210V948"/>
+<path class="grid" d="M28 210H1060"/>
+<path class="grid" d="M28 340H1060"/>
+<path class="grid" d="M28 578H1060"/>
+<path class="grid" d="M28 790H1060"/>
+<path class="grid" d="M28 948H1060"/>
+<g class="plot">
+<text x="28" y="271" text-anchor="start" class="strong">0 of 4</text>
+<text x="28" y="295" text-anchor="start" class="muted">1 set each</text>
+<text x="191" y="253" text-anchor="middle" class="strong">4B</text>
+<text x="1024" y="253" text-anchor="middle" class="strong">17</text>
+<g class="bin" tabindex="0" role="img" aria-label="17 of 40 missed   /   Qwen3-4B   /   No task prefix: 0 of 4   /   1 of 1 set" data-model="4B" data-omitted="0" data-misses="17">
+<title>17 of 40 missed   /   Qwen3-4B   /   No task prefix: 0 of 4   /   1 of 1 set</title>
+<rect class="hit" x="540" y="235" width="24" height="24" rx="4"/>
+<circle class="dot small" cx="552" cy="247" r="6.5"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">17 of 40 missed   /   Qwen3-4B   /   No task prefix: 0 of 4   /   1 of 1 set</text>
+</g></g>
+<text x="191" y="309" text-anchor="middle" class="strong">8B</text>
+<text x="1024" y="309" text-anchor="middle" class="strong">40</text>
+<g class="bin" tabindex="0" role="img" aria-label="40 of 40 missed   /   Qwen3-8B   /   No task prefix: 0 of 4   /   1 of 1 set" data-model="8B" data-omitted="0" data-misses="40">
+<title>40 of 40 missed   /   Qwen3-8B   /   No task prefix: 0 of 4   /   1 of 1 set</title>
+<rect class="hit" x="954" y="291" width="24" height="24" rx="4"/>
+<rect class="dot large" x="959.5" y="296.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">40 of 40 missed   /   Qwen3-8B   /   No task prefix: 0 of 4   /   1 of 1 set</text>
+</g></g>
+<text x="28" y="455" text-anchor="start" class="strong">1 of 4</text>
+<text x="28" y="479" text-anchor="start" class="muted">12 sets each</text>
+<text x="191" y="422" text-anchor="middle" class="strong">4B</text>
+<text x="1024" y="422" text-anchor="middle" class="strong">17–22</text>
+<g class="bin" tabindex="0" role="img" aria-label="17 of 40 missed   /   Qwen3-4B   /   No task prefix: 1 of 4   /   8 of 12 sets" data-model="4B" data-omitted="1" data-misses="17">
+<title>17 of 40 missed   /   Qwen3-4B   /   No task prefix: 1 of 4   /   8 of 12 sets</title>
+<rect class="hit" x="540" y="355" width="24" height="122" rx="4"/>
+<circle class="dot small" cx="552" cy="367" r="6.5"/>
+<circle class="dot small" cx="552" cy="381" r="6.5"/>
+<circle class="dot small" cx="552" cy="395" r="6.5"/>
+<circle class="dot small" cx="552" cy="409" r="6.5"/>
+<circle class="dot small" cx="552" cy="423" r="6.5"/>
+<circle class="dot small" cx="552" cy="437" r="6.5"/>
+<circle class="dot small" cx="552" cy="451" r="6.5"/>
+<circle class="dot small" cx="552" cy="465" r="6.5"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">17 of 40 missed   /   Qwen3-4B   /   No task prefix: 1 of 4   /   8 of 12 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="21 of 40 missed   /   Qwen3-4B   /   No task prefix: 1 of 4   /   2 of 12 sets" data-model="4B" data-omitted="1" data-misses="21">
+<title>21 of 40 missed   /   Qwen3-4B   /   No task prefix: 1 of 4   /   2 of 12 sets</title>
+<rect class="hit" x="612" y="397" width="21" height="38" rx="4"/>
+<circle class="dot small" cx="624" cy="409" r="6.5"/>
+<circle class="dot small" cx="624" cy="423" r="6.5"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">21 of 40 missed   /   Qwen3-4B   /   No task prefix: 1 of 4   /   2 of 12 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="22 of 40 missed   /   Qwen3-4B   /   No task prefix: 1 of 4   /   2 of 12 sets" data-model="4B" data-omitted="1" data-misses="22">
+<title>22 of 40 missed   /   Qwen3-4B   /   No task prefix: 1 of 4   /   2 of 12 sets</title>
+<rect class="hit" x="633" y="397" width="21" height="38" rx="4"/>
+<circle class="dot small" cx="642" cy="409" r="6.5"/>
+<circle class="dot small" cx="642" cy="423" r="6.5"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">22 of 40 missed   /   Qwen3-4B   /   No task prefix: 1 of 4   /   2 of 12 sets</text>
+</g></g>
+<text x="191" y="535" text-anchor="middle" class="strong">8B</text>
+<text x="1024" y="535" text-anchor="middle" class="strong">4–10</text>
+<g class="bin" tabindex="0" role="img" aria-label="4 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   1 of 12 sets" data-model="8B" data-omitted="1" data-misses="4">
+<title>4 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   1 of 12 sets</title>
+<rect class="hit" x="306" y="517" width="21" height="24" rx="4"/>
+<rect class="dot large" x="311.5" y="522.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">4 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   1 of 12 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="5 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   3 of 12 sets" data-model="8B" data-omitted="1" data-misses="5">
+<title>5 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   3 of 12 sets</title>
+<rect class="hit" x="327" y="503" width="18" height="52" rx="4"/>
+<rect class="dot large" x="329.5" y="508.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="329.5" y="522.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="329.5" y="536.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">5 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   3 of 12 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="6 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   1 of 12 sets" data-model="8B" data-omitted="1" data-misses="6">
+<title>6 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   1 of 12 sets</title>
+<rect class="hit" x="345" y="517" width="18" height="24" rx="4"/>
+<rect class="dot large" x="347.5" y="522.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">6 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   1 of 12 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="7 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   1 of 12 sets" data-model="8B" data-omitted="1" data-misses="7">
+<title>7 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   1 of 12 sets</title>
+<rect class="hit" x="363" y="517" width="21" height="24" rx="4"/>
+<rect class="dot large" x="365.5" y="522.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">7 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   1 of 12 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="9 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   4 of 12 sets" data-model="8B" data-omitted="1" data-misses="9">
+<title>9 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   4 of 12 sets</title>
+<rect class="hit" x="396" y="496" width="21" height="66" rx="4"/>
+<rect class="dot large" x="401.5" y="501.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="401.5" y="515.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="401.5" y="529.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="401.5" y="543.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">9 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   4 of 12 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="10 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   2 of 12 sets" data-model="8B" data-omitted="1" data-misses="10">
+<title>10 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   2 of 12 sets</title>
+<rect class="hit" x="417" y="510" width="21" height="38" rx="4"/>
+<rect class="dot large" x="419.5" y="515.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="419.5" y="529.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">10 of 40 missed   /   Qwen3-8B   /   No task prefix: 1 of 4   /   2 of 12 sets</text>
+</g></g>
+<text x="28" y="680" text-anchor="start" class="strong">2 of 4</text>
+<text x="28" y="704" text-anchor="start" class="muted">18 sets each</text>
+<text x="191" y="644" text-anchor="middle" class="strong">4B</text>
+<text x="1024" y="644" text-anchor="middle" class="strong">17–28</text>
+<g class="bin" tabindex="0" role="img" aria-label="17 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   6 of 18 sets" data-model="4B" data-omitted="2" data-misses="17">
+<title>17 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   6 of 18 sets</title>
+<rect class="hit" x="540" y="591" width="24" height="94" rx="4"/>
+<circle class="dot small" cx="552" cy="603" r="6.5"/>
+<circle class="dot small" cx="552" cy="617" r="6.5"/>
+<circle class="dot small" cx="552" cy="631" r="6.5"/>
+<circle class="dot small" cx="552" cy="645" r="6.5"/>
+<circle class="dot small" cx="552" cy="659" r="6.5"/>
+<circle class="dot small" cx="552" cy="673" r="6.5"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">17 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   6 of 18 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="21 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   2 of 18 sets" data-model="4B" data-omitted="2" data-misses="21">
+<title>21 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   2 of 18 sets</title>
+<rect class="hit" x="612" y="619" width="21" height="38" rx="4"/>
+<circle class="dot small" cx="624" cy="631" r="6.5"/>
+<circle class="dot small" cx="624" cy="645" r="6.5"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">21 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   2 of 18 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="22 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   4 of 18 sets" data-model="4B" data-omitted="2" data-misses="22">
+<title>22 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   4 of 18 sets</title>
+<rect class="hit" x="633" y="605" width="21" height="66" rx="4"/>
+<circle class="dot small" cx="642" cy="617" r="6.5"/>
+<circle class="dot small" cx="642" cy="631" r="6.5"/>
+<circle class="dot small" cx="642" cy="645" r="6.5"/>
+<circle class="dot small" cx="642" cy="659" r="6.5"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">22 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   4 of 18 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="28 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   6 of 18 sets" data-model="4B" data-omitted="2" data-misses="28">
+<title>28 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   6 of 18 sets</title>
+<rect class="hit" x="738" y="591" width="24" height="94" rx="4"/>
+<circle class="dot small" cx="750" cy="603" r="6.5"/>
+<circle class="dot small" cx="750" cy="617" r="6.5"/>
+<circle class="dot small" cx="750" cy="631" r="6.5"/>
+<circle class="dot small" cx="750" cy="645" r="6.5"/>
+<circle class="dot small" cx="750" cy="659" r="6.5"/>
+<circle class="dot small" cx="750" cy="673" r="6.5"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">28 of 40 missed   /   Qwen3-4B   /   No task prefix: 2 of 4   /   6 of 18 sets</text>
+</g></g>
+<text x="191" y="741" text-anchor="middle" class="strong">8B</text>
+<text x="1024" y="741" text-anchor="middle" class="strong">5–40</text>
+<g class="bin" tabindex="0" role="img" aria-label="5 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   5 of 18 sets" data-model="8B" data-omitted="2" data-misses="5">
+<title>5 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   5 of 18 sets</title>
+<rect class="hit" x="324" y="695" width="21" height="80" rx="4"/>
+<rect class="dot large" x="329.5" y="700.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="329.5" y="714.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="329.5" y="728.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="329.5" y="742.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="329.5" y="756.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">5 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   5 of 18 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="6 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   3 of 18 sets" data-model="8B" data-omitted="2" data-misses="6">
+<title>6 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   3 of 18 sets</title>
+<rect class="hit" x="345" y="709" width="18" height="52" rx="4"/>
+<rect class="dot large" x="347.5" y="714.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="347.5" y="728.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="347.5" y="742.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">6 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   3 of 18 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="7 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   2 of 18 sets" data-model="8B" data-omitted="2" data-misses="7">
+<title>7 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   2 of 18 sets</title>
+<rect class="hit" x="363" y="716" width="21" height="38" rx="4"/>
+<rect class="dot large" x="365.5" y="721.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="365.5" y="735.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">7 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   2 of 18 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="9 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   5 of 18 sets" data-model="8B" data-omitted="2" data-misses="9">
+<title>9 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   5 of 18 sets</title>
+<rect class="hit" x="396" y="695" width="21" height="80" rx="4"/>
+<rect class="dot large" x="401.5" y="700.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="401.5" y="714.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="401.5" y="728.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="401.5" y="742.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="401.5" y="756.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">9 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   5 of 18 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="10 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   2 of 18 sets" data-model="8B" data-omitted="2" data-misses="10">
+<title>10 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   2 of 18 sets</title>
+<rect class="hit" x="417" y="716" width="21" height="38" rx="4"/>
+<rect class="dot large" x="419.5" y="721.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="419.5" y="735.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">10 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   2 of 18 sets</text>
+</g></g>
+<g class="bin" tabindex="0" role="img" aria-label="40 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   1 of 18 sets" data-model="8B" data-omitted="2" data-misses="40">
+<title>40 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   1 of 18 sets</title>
+<rect class="hit" x="954" y="723" width="24" height="24" rx="4"/>
+<rect class="dot large" x="959.5" y="728.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">40 of 40 missed   /   Qwen3-8B   /   No task prefix: 2 of 4   /   1 of 18 sets</text>
+</g></g>
+<text x="28" y="865" text-anchor="start" class="strong">3 of 4</text>
+<text x="28" y="889" text-anchor="start" class="muted">4 sets each</text>
+<text x="191" y="837" text-anchor="middle" class="strong">4B</text>
+<text x="1024" y="837" text-anchor="middle" class="strong">32</text>
+<g class="bin" tabindex="0" role="img" aria-label="32 of 40 missed   /   Qwen3-4B   /   No task prefix: 3 of 4   /   4 of 4 sets" data-model="4B" data-omitted="3" data-misses="32">
+<title>32 of 40 missed   /   Qwen3-4B   /   No task prefix: 3 of 4   /   4 of 4 sets</title>
+<rect class="hit" x="810" y="798" width="24" height="66" rx="4"/>
+<circle class="dot small" cx="822" cy="810" r="6.5"/>
+<circle class="dot small" cx="822" cy="824" r="6.5"/>
+<circle class="dot small" cx="822" cy="838" r="6.5"/>
+<circle class="dot small" cx="822" cy="852" r="6.5"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">32 of 40 missed   /   Qwen3-4B   /   No task prefix: 3 of 4   /   4 of 4 sets</text>
+</g></g>
+<text x="191" y="912" text-anchor="middle" class="strong">8B</text>
+<text x="1024" y="912" text-anchor="middle" class="strong">10</text>
+<g class="bin" tabindex="0" role="img" aria-label="10 of 40 missed   /   Qwen3-8B   /   No task prefix: 3 of 4   /   4 of 4 sets" data-model="8B" data-omitted="3" data-misses="10">
+<title>10 of 40 missed   /   Qwen3-8B   /   No task prefix: 3 of 4   /   4 of 4 sets</title>
+<rect class="hit" x="414" y="873" width="24" height="66" rx="4"/>
+<rect class="dot large" x="419.5" y="878.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="419.5" y="892.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="419.5" y="906.5" width="13" height="13" rx="1"/>
+<rect class="dot large" x="419.5" y="920.5" width="13" height="13" rx="1"/>
+<g class="detail"><rect class="paper" x="14" y="954" width="1060" height="46"/>
+<text x="28" y="983" text-anchor="start" class="strong">10 of 40 missed   /   Qwen3-8B   /   No task prefix: 3 of 4   /   4 of 4 sets</text>
+</g></g>
+</g></svg>

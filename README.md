@@ -151,6 +151,7 @@ GPU 离线评测的抽样、计分口径和资源边界见 [复现说明](eval/R
 - [分类器输入与输出顺序](docs/results/policy_input_order_development.md)：区分违规误放和正常请求误转本地。
 - [业务请求包装实验](docs/results/packaging_development.md)：固定分类器，分别改变任务前缀、分隔符和格式后缀，并复测相同输入。参见[相关工作与研究边界](docs/results/packaging_related_work.md)。
 - [等长指令与插入位置实验](docs/results/placement_development.md)：对比 JSON 要求与等字符、等用户消息 token 数的普通任务说明。4B 两批均完成；8B 第二批因回复校验失败而中止，未报告 8B 合并成绩。
+- [多次检查能纠正多少误放？](docs/results/decision_signatures.md)：用两轮已归档的判断，计算只看二元结论时的样本内下限，并检验首批选出的组合能否在第二批维持误转上限。
 
 如需复现与 Presidio 的对比，请在独立虚拟环境中安装 `presidio-analyzer` 及 `en_core_web_sm` / `zh_core_web_sm` 后运行 `eval/baseline_presidio.py` 与 `eval/compare_baselines.py`。
 
