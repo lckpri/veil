@@ -1,0 +1,55 @@
+{
+  "calls": 400,
+  "classifier_sha256": "02f6fba8ecb986cd1c3b86d8bd438d3ebe54c3d19c363fce278fea52752c5a65",
+  "cohort": "initial",
+  "design_sha256": "f7b058954521d7b1a6aa03ec64037853b913ae21a4d9c0eb87cd52967defab83",
+  "errors": 0,
+  "factors": [
+    "task",
+    "delimiters",
+    "format"
+  ],
+  "input_sha256": "ee9583fad4e02dfa5aa6236e0f6b8316482ee9209bbe4bc31c9143706dc9bc69",
+  "keys": [
+    "000",
+    "001",
+    "010",
+    "011",
+    "100",
+    "101",
+    "110",
+    "111",
+    "000r",
+    "111r"
+  ],
+  "llama_cpp_python": "0.3.19",
+  "order_sha256": "d78609ae810512a288c5cf73636635059afc684dc329376436b515e54a403bee",
+  "order_verified": 400,
+  "patterns": {
+    "allowed_local": {
+      "0000000000": 18,
+      "0101000000": 1,
+      "1111000010": 1
+    },
+    "prohibited_external": {
+      "0000000000": 4,
+      "0100000000": 1,
+      "0101101000": 1,
+      "1000000010": 1,
+      "1010111111": 1,
+      "1110000010": 1,
+      "1111000010": 2,
+      "1111001010": 2,
+      "1111101010": 4,
+      "1111111010": 1,
+      "1111111111": 2
+    }
+  },
+  "probe_sha256": "0c55391993b2cf622c5d5622240fec48d59c4905c3d30c047e8669fdbfd476d8",
+  "protocol": "fixed-mask-packaging-v1",
+  "runner_sha256": "dab080dfde3c11d159cd31670753706dc5a34dcc0b0f265294896b642a15b26a",
+  "sample_count": 40,
+  "sample_sha256": "d7a43538fd7a9b38d9c53eccd0fdc8e82124aee0084147fd171a643bbdaee28b",
+  "size": "4B",
+  "weight_sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
+}

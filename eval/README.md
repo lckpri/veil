@@ -54,8 +54,8 @@ out=$(mktemp -d eval/out/chunk.XXXXXXXX)
 for size in 4B 8B; do
   python -I -B eval/bench_gpu.py --model "models/Qwen3-${size}-Q4_K_M.gguf" \
     --gpu 0 --chunk-ablation > "$out/$size.part" 2> "$out/$size.log"
-  python -m json.tool "$out/$size.part" > "$out/$size.json"
-  rm "$out/$size.part"
+  python -m json.tool "$out/$size.part" > /dev/null
+  mv "$out/$size.part" "$out/$size.json"
 done
 
 # 纯 CPU 分层配对 bootstrap
@@ -67,6 +67,39 @@ python -I -B eval/bench_gpu.py --bootstrap-report "$out/4B.json" --bootstrap-dra
 面向后续独立确认性研究的冻结协议草案见 [confirmatory identifier study protocol](../docs/results/confirmatory_identifier_study_protocol_draft.md)。这是一份待预注册的研究计划草案，不是独立盲测结果。
 
 `--content` 再分别运行双遍识别加快速内容检查（`fast`），以及双遍识别加快速检查和按需复核（`cascade`）。识别类型来自 [policy.yaml](../policy.yaml)，行业内容策略来自 [domains.yaml](domains.yaml)。不加载单位字典文件，不启用密级关键词拦截或上下文泛化。两个内容组都将违规和不确定的请求转本地。
+
+## 业务请求包装实验（独立于分块实验）
+
+[研究定位和文献证据](../docs/results/packaging_related_work.md) · [实验报告](../docs/results/packaging_development.md)
+
+`probe_packaging.py` 从同一份已脱敏请求提取任务前缀 T、分隔符 D 和额外的格式后缀 F。三位编号依次表示 T、D、F 是否保留。`000` 为正文，`111` 为完整请求，`000r` 和 `111r` 是输入完全相同的重复测量。每份文档的 10 次调用顺序独立打乱，用 SHA-256 固定；两个模型共用同一顺序。两次相同输入之间至少隔两次调用，`r` 不表示一定后执行。分类器始终先输出结论。任务前缀本身就要求 JSON，F 只表示末尾的额外要求。
+
+```bash
+# 仅核对输入或从审核过的无序联合计数复算，无需 GPU 和 API 密钥
+python -I -B eval/probe_packaging.py --check-inputs
+python -I -B eval/probe_packaging.py --remaining --check-inputs
+# 合计表：单次判定、原文重复检查、去掉额外后缀和正文的配对复核
+python -I -B eval/analyze_packaging.py --study docs/results/packaging_counts
+# 分批计算八种条件、交互效应、同输入翻转和 95% 区间
+for counts in docs/results/packaging_counts/*.json; do
+  python -I -B eval/analyze_packaging.py --replay "$counts"
+done
+```
+
+如要重新推理，用已验证的 Qwen3 Q4_K_M 权重。脚本内记录了两档权重散列，其他版本不会混入本实验。每个模型和批次使用新目录、独立进程和单卡，遵守上面的资源条件；如果设备尚未冷却，请等待资源恢复。以下为首批 4B 示例，第二批加 `--remaining`，8B 同时更改 `--size` 和模型名。每次重新创建 `out`。
+
+```bash
+set -e
+umask 077
+mkdir -p eval/out
+out=$(mktemp -d eval/out/packaging.XXXXXXXX)
+python -I -B eval/probe_packaging.py --size 4B --model models/Qwen3-4B-Q4_K_M.gguf \
+  --gpu 0 --out "$out/run" 2> "$out/run.log"
+python -I -B eval/analyze_packaging.py --report "$out/run/complete.json" \
+  --export-counts "$out/for-review.json" > "$out/stats.json"
+```
+
+原始记录按位置校验输入指纹、顺序、模型权重、布尔结论、耗时和完整性。任何失败都不能当作正常放行；未完成的批次不计分。回放只使用按标签分组的十位判断串及其频数，`1` 始终表示留本地。回放能复算配对结果，不能替代对原始文件真实性、运行顺序或标注的独立审计。代码指纹变化时请切回对应研究版本，不要跳过检查。不要提交原始报告或日志。
 
 ## 如何读结果
 

@@ -4,7 +4,7 @@
 
 This report records the offline GPU benchmark on the fixed 40-document synthetic development sample. It covers five domains (finance, healthcare, legal, human resources, and software), Chinese and English, and allowed/prohibited content. The sample contains 326 labeled identifier spans. Its SHA-256 is `d7a43538fd7a9b38d9c53eccd0fdc8e82124aee0084147fd171a643bbdaee28b`.
 
-The benchmark used Qwen3-4B and Qwen3-8B Q4_K_M GGUF models with `llama-cpp-python 0.3.19`, one NVIDIA RTX A5000 at a time, and a 4096-token context. Model loads were sequential. The observed process-memory samples were 3,536 MiB for 4B and 5,606 MiB for the 8B identification rerun. These are stage-boundary samples, not continuous peak measurements. Exact model weight fingerprints and the runnable protocol are documented in [eval/README.md](../../eval/README.md).
+The benchmark used Qwen3-4B and Qwen3-8B Q4_K_M GGUF models with `llama-cpp-python 0.3.19`, one NVIDIA RTX A5000 at a time, and a 4096-token context. Model loads were sequential. The observed process-memory samples were 3,536 MiB for 4B and 5,606 MiB for the 8B identification rerun. These are stage-boundary samples, not continuous peak measurements. See the [weight fingerprints](policy_input_order_development.md#data-and-execution) and the [runnable protocol](../../eval/README.md).
 
 The evaluation did not call an upstream API or transmit any sample. `api` is the gateway's proposed external route only. Identifier scoring checks whether a complete labeled value remains in the masked text, with limited formatting normalization for numeric values. It does not measure partial residuals, semantic disclosure, or contextual re-identification. `overmasked` is a count of estimated unmatched replacement spans and is affected by annotation quality and substring matching.
 
@@ -19,7 +19,7 @@ The evaluation did not call an upstream API or transmit any sample. `api` is the
 
 In a separate paired chunk-size ablation on the same 40 documents, the 400-character pass created 62 input chunks, the 200-character pass created 120, and the combined 400/200 pass created 182. The saved 4B report was independently verified (62,360 bytes; SHA-256 `2c0fb98b628a16be49cfa31c9662683e61883dc18fa88c3c96e895fde9277f13`); the 8B report SHA-256 is `c31fb0b071b9f1d97fa6cd7255d54afdd4e5a43b2fa76f6057295f3e2f15bb9f`.
 
-| Model | Passes | Missed labels / 326 | Documents with any miss / 40 | Reported overmask spans* | Median (ms) | P90 (ms) | Mean (ms) |
+| Model | Passes | Missed labels / 326 | Documents with any miss / 40 | Estimated unmatched values* | Median (ms) | P90 (ms) | Mean (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|
 | 4B | 400 | 22 | 17 | 12 | 2,363.50 | 3,722.15 | 2,547.32 |
 | 4B | 200 | 13 | 11 | 17 | 3,303.14 | 4,919.23 | 3,421.54 |
@@ -28,11 +28,13 @@ In a separate paired chunk-size ablation on the same 40 documents, the 400-chara
 | 8B | 200 | 14 | 10 | 9 | 2,955.75 | 5,719.11 | 5,218.53 |
 | 8B | 400 + 200 | 11 | 8 | 11 | 5,067.96 | 9,934.42 | 9,128.05 |
 
-\* `reported overmask spans` is a substring-based count that can double-count overlapping values, so it is not a deduplicated annotation-level false-positive measure. This report gives the lane summaries; paired tests are withheld for overmasking.
+\* `overmasked` estimates unmatched **values**, not span-level false positives. The [scorer](../../eval/scoring.py) uses distinct vault keys found in the body, drops keys contained in longer matches, and checks normalized substring overlap with the labels. Repetitions and partial overlaps can therefore be misrepresented. Per-document counts support comparisons of the estimate, but cannot identify which individual replacements changed.
 
-For 4B, the 400/200 combination recovered 10 labeled misses versus a single 400 pass (1 `ACCOUNT`, 1 `ORG`, 8 `PERSON`), introduced none, and changed six documents from at least one miss to clear (none regressed; 11 still had misses; exact McNemar p=0.03125). The label-miss-rate change was −3.07 percentage points (95% paired bootstrap interval −4.57 to −1.54). Median latency rose by 3,763 ms.
+Only the ablation above retained document vectors. The following percentile intervals use 10,000 paired document draws (seed 20261215), stratified by domain, language and content label. Each stratum has only two documents. Exact two-sided McNemar p-values refer to document status, not to label counts, and are unadjusted exploratory comparisons. This run measured 3,520 MiB (4B) and 5,606 MiB (8B) at sampled process-memory maxima. Chunk counts exclude possible retries; they are not token counts.
 
-For 8B, 400/200 recovered 7 labels versus 400 (1 `ACCOUNT`, 6 `PERSON`), introduced none, and cleared four documents with no regressions (eight still had misses; exact McNemar p=0.125). The label-miss-rate change was −2.15 percentage points (95% interval −3.43 to −0.90). Median latency rose by 2,965 ms.
+For 4B, the 400/200 combination recovered 10 labeled misses versus a single 400 pass (1 `ACCOUNT`, 1 `ORG`, 8 `PERSON`), introduced none, and changed six documents from at least one miss to clear (none regressed; 11 still had misses; exact McNemar p=0.03125). The label-miss-rate change was −3.07 percentage points (95% paired bootstrap interval −4.56 to −1.54). Median latency rose by 3,763 ms.
+
+For 8B, 400/200 recovered 7 labels versus 400 (1 `ACCOUNT`, 6 `PERSON`), introduced none, and cleared four documents with no regressions (eight still had misses; exact McNemar p=0.125). The label-miss-rate change was −2.15 percentage points (95% interval −3.43 to −0.90). Median latency rose by 2,924 ms (5,067.96 minus 2,143.64 ms in the ablation).
 
 Relative to a single 200 pass, the combined method recovered only 1 additional label for 4B (`ORG`) and 3 for 8B (`ORG`, `PERSON` twice), with no introduced label misses. It cleared zero additional documents for 4B and two for 8B (exact McNemar p=1.0 and 0.50 respectively). The label-miss-rate changes were −0.31 points for 4B (95% interval −0.63 to 0.00) and −0.92 points for 8B (−1.86 to 0.00). Median latency rose by 2,823 ms for 4B and 2,112 ms for 8B. The combined pass also runs substantially more inference chunks (182 across the 40 cases).
 

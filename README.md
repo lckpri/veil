@@ -145,7 +145,11 @@ python eval/run_content.py --splits hard2        # 边界案例内容判断评�
 python eval/bench.py --n 12                      # 本机延迟基准测试
 ```
 
-GPU 离线评测的抽样、计分口径和资源边界见 [`eval/README.md`](eval/README.md)。已完成的 GPU 开发基准和内容分类器输入包装诊断分别见 [`GPU 基准报告`](docs/results/gpu_development_benchmark.md) 与 [`分类器输入和输出顺序报告`](docs/results/policy_input_order_development.md)；这些结果来自已有开发集，并非独立盲测。
+GPU 离线评测的抽样、计分口径和资源边界见 [复现说明](eval/README.md)。以下研究均使用已有合成开发数据，没有向上游发送请求，不能替代独立盲测：
+
+- [GPU 识别基准](docs/results/gpu_development_benchmark.md)：比较 400、200 字符单遍与双遍识别的文档残留和耗时。
+- [分类器输入与输出顺序](docs/results/policy_input_order_development.md)：区分违规误放和正常请求误转本地。
+- [业务请求包装实验](docs/results/packaging_development.md)：固定分类器，分别改变任务前缀、分隔符和格式后缀，并复测相同输入。参见[相关工作与研究边界](docs/results/packaging_related_work.md)。
 
 如需复现与 Presidio 的对比，请在独立虚拟环境中安装 `presidio-analyzer` 及 `en_core_web_sm` / `zh_core_web_sm` 后运行 `eval/baseline_presidio.py` 与 `eval/compare_baselines.py`。
 
@@ -153,7 +157,7 @@ GPU 离线评测的抽样、计分口径和资源边界见 [`eval/README.md`](ev
 
 | 路径 | 说明 |
 |---|---|
-| `eval/domains/<行业>/blind3.jsonl`、`hard2.jsonl` | 当前盲测集（每行业 40 条普通文本 + ~30 条边界案例，冻结于 `blind3-freeze`） |
+| `eval/domains/<行业>/blind3.jsonl`、`hard2.jsonl` | 历史盲测集（每行业 40 条普通文本 + 约 30 条边界案例）。已用于标注核查及回归，不作为新方法的独立验证集。 |
 | `eval/holdout3/` | 金融盲测集（40 条）+ 24 条真实上市公司上下文重识别测试 |
 | `eval/domains/*/{dev,blind,blind2,hard_dev,hard}.jsonl`、`eval/{data,holdout,holdout2}/` | 开发与历史迭代数据集，保留供回归测试 |
 
