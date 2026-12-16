@@ -145,7 +145,7 @@ python eval/run_content.py --splits hard2        # 边界案例内容判断评�
 python eval/bench.py --n 12                      # 本机延迟基准测试
 ```
 
-GPU 离线评测的抽样、计分口径和资源边界见 [`eval/README.md`](eval/README.md)。
+GPU 离线评测的抽样、计分口径和资源边界见 [`eval/README.md`](eval/README.md)。已完成的 GPU 开发基准和内容分类器输入包装诊断分别见 [`GPU 基准报告`](docs/results/gpu_development_benchmark.md) 与 [`分类器输入和输出顺序报告`](docs/results/policy_input_order_development.md)；这些结果来自已有开发集，并非独立盲测。
 
 如需复现与 Presidio 的对比，请在独立虚拟环境中安装 `presidio-analyzer` 及 `en_core_web_sm` / `zh_core_web_sm` 后运行 `eval/baseline_presidio.py` 与 `eval/compare_baselines.py`。
 

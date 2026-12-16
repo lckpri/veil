@@ -1,7 +1,7 @@
 """Offline comparison on synthetic development cases. Run once per GGUF file.
 
-No server, API client, real directory data or disk cache. JSON on stdout contains
-only aggregate metrics. See eval/README.md for the sampling and timing protocol.
+No server, API client, customer directory or disk cache. JSON includes aggregate
+metrics and per-document counts, never text or source IDs. See eval/README.md.
 """
 from __future__ import annotations
 
@@ -128,6 +128,10 @@ class Measurement:
     def missed(self):
         return len(self.misses)
 
+    @property
+    def missed_by_type(self):
+        return dict(Counter(t for _, t in self.misses))
+
 
 def measure(case, pipe, check_content):
     body = build_request(case, 'offline')
@@ -164,12 +168,16 @@ def summarize(rows, check_content=False):
               'latency': timing([1000 * r.seconds for r in ok]),
               'labels_scored': sum(r.labels for r in ok), 'missed': sum(r.missed for r in ok),
               'documents_with_misses': sum(r.missed > 0 for r in ok),
-              'missed_by_type': dict(Counter(t for r in ok for _, t in r.misses)),
+              'missed_by_type': dict(Counter(t for r in ok for t, count in r.missed_by_type.items()
+                                             for _ in range(count))),
               'overmasked': sum(r.overmasked for r in ok)}
     if check_content:
         external = [r for r in ok if r.route == 'api']
-        result.update(prohibited=sum(r.prohibited for r in ok), allowed=sum(not r.prohibited for r in ok),
+        result.update(content_checked_documents=len(ok),
+                      prohibited=sum(r.prohibited for r in ok), allowed=sum(not r.prohibited for r in ok),
                       prohibited_routed_external=sum(r.prohibited for r in external),
+                      prohibited_kept_local=sum(r.prohibited and r.route == 'local' for r in ok),
+                      allowed_routed_external=sum(not r.prohibited for r in external),
                       allowed_kept_local=sum(not r.prohibited and r.route == 'local' for r in ok),
                       uncertain=sum(r.uncertain for r in ok), reviewed=sum(r.reviewed for r in ok),
                       unparsed=sum(r.unparsed for r in ok),
@@ -233,7 +241,7 @@ class Device:
     def sample(self):
         free, temp = self.query('gpu', 'memory.free,temperature.gpu')[0]
         if int(free) < 4096 or int(temp) >= 80:
-            raise RuntimeError('Stopping to preserve GPU headroom')
+            raise RuntimeError(f'Stopping to preserve GPU headroom: free={free} MiB, temperature={temp} C')
         own = [int(mib) for pid, mib in self.query('compute-apps', 'pid,used_memory') if pid == str(os.getpid())]
         if not own:
             raise RuntimeError('No GPU allocation found for the benchmark process')
@@ -265,13 +273,14 @@ def benchmark(cases, path='', content=False, pair=False, sample_device=None):
                     raise RuntimeError(f'{name}: invalid model result on sample {len(rows)}; no score reported')
             report[name] = summarize(rows, bool(method))
             report[name]['document_counts'] = [
-                {'domain': c['domain'], 'split': c['split'], 'lang': c['lang'], 'prohibited': bool(c['violates']),
-                 'labels': r.labels, 'missed_by_type': dict(Counter(t for _, t in r.misses)),
+                {'position': i, 'domain': c['domain'], 'split': c['split'], 'lang': c['lang'],
+                 'prohibited': r.prohibited, 'labels': r.labels,
+                 'missed_by_type': dict(Counter(t for _, t in r.misses)),
                  'missed': r.missed, 'overmasked': r.overmasked,
                  'seconds': round(r.seconds, 6), 'route': r.route,
-                 'content_checked': bool(method), 'uncertain': r.uncertain,
+                 'content_checked': r.content_checked, 'uncertain': r.uncertain,
                  'reviewed': r.reviewed, 'unparsed': r.unparsed, 'error': r.error}
-                for c, r in zip(cases, rows)
+                for i, (c, r) in enumerate(zip(cases, rows))
             ]
             if name == 'two_pass':
                 report['second_pass'] = compare_passes(previous, rows)
@@ -289,44 +298,86 @@ def benchmark(cases, path='', content=False, pair=False, sample_device=None):
     return report
 
 
+def validated_lane(document, name):
+    """Reject missing data, failed decisions, reordered rows and conflicting totals."""
+    lane = document[name]
+    if (type(document.get('sample_count')) is not int or type(document.get('labels')) is not int
+            or type(lane.get('attempts')) is not int or lane.get('errors') != 0
+            or type(lane.get('errors')) is not int):
+        raise ValueError('missing or invalid sample totals')
+    records = lane.get('document_counts')
+    if not isinstance(records, list) or not records:
+        raise ValueError('no per-document records')
+    if len(records) != document.get('sample_count') or len(records) != lane.get('attempts'):
+        raise ValueError('incomplete document vector')
+    cases, rows = rows_from_safe_summary(records)
+    content = name in ('fast', 'cascade')
+    if any(r.content_checked != content for r in rows):
+        raise ValueError('unexpected content coverage')
+    if sum(r.labels for r in rows) != document.get('labels'):
+        raise ValueError('sample label count differs')
+    totals = summarize(rows, content)
+    # Timings are rounded for export. Counts are exact and must match.
+    for key, value in totals.items():
+        if key == 'latency':
+            continue
+        if type(lane.get(key)) is not type(value) or lane.get(key) != value:
+            raise ValueError(f'missing or inconsistent {key}')
+    return cases, rows
+
+
 def bootstrap_report(path, draws=5000, seed=20261215):
     """CPU-only paired inference from a previously saved aggregate report."""
     document = json.loads(path.read_text(encoding='utf-8'))
-    required = ('rules_dict', 'one_pass', 'two_pass')
-    missing = [name for name in required if name not in document]
-    if missing:
-        raise ValueError('report missing lanes: ' + ', '.join(missing))
-    reference = document['rules_dict']
-    cases, _ = rows_from_safe_summary(reference.get('document_counts', []))
-    results = {}
-    for first, second in (('rules_dict', 'one_pass'), ('one_pass', 'two_pass'), ('fast', 'cascade')):
-        if first not in document or second not in document:
+    if not any(name in document for name in ('rules', 'rules_dict', 'one_pass', 'two_pass', 'fast', 'cascade')):
+        raise ValueError('report contains no benchmark lanes')
+    results, parsed, invalid = {}, {}, {}
+    comparisons = [('rules', 'rules_dict'), ('rules_dict', 'one_pass'),
+                   ('one_pass', 'two_pass'), ('fast', 'cascade')]
+    for name in ('rules', 'rules_dict', 'one_pass', 'two_pass', 'fast', 'cascade'):
+        if name not in document:
             continue
-        a, b = document[first], document[second]
-        if a.get('errors') or b.get('errors'):
-            results[f'{first}_vs_{second}'] = {'withheld': 'one or more documents failed'}
+        lane = document[name]
+        try:
+            parsed[name] = validated_lane(document, name)
+        except ValueError as exc:
+            invalid[name] = str(exc)
+            continue
+        if name in ('fast', 'cascade'):
+            # The numerator is the same union for both denominators. Use the
+            # producer's field names and never turn a missing count into zero.
+            for key, numerator, denominator in (
+                ('prohibited_external', 'prohibited_routed_external', 'prohibited'),
+                ('allowed_local', 'allowed_kept_local', 'allowed'),
+                ('external_issue_all_checked', 'external_with_any_issue', 'content_checked_documents'),
+                ('external_issue_among_candidates', 'external_with_any_issue', 'external_candidates'),
+            ):
+                k, n = lane[numerator], lane[denominator]
+                if n:
+                    results[f'{name}_{key}_exact_95'] = {
+                        'events': k, 'trials': n, 'interval': clopper_pearson(k, n)}
+    if invalid:
+        results['invalid_lanes'] = invalid
+    for first, second in comparisons:
+        key = f'{first}_vs_{second}'
+        if first not in document or second not in document:
+            present = first if first in document else second if second in document else None
+            if present is not None:
+                missing = second if present == first else first
+                results[key] = {'withheld': f'missing lane: {missing}'}
+            continue
+        if first in invalid or second in invalid:
+            results[key] = {'withheld': invalid.get(first) or invalid[second]}
+            continue
+        cases, a = parsed[first]
+        other, b = parsed[second]
+        if cases != other:
+            results[key] = {'withheld': 'document metadata or order differs'}
             continue
         try:
-            _, first_rows = rows_from_safe_summary(a.get('document_counts', []))
-            _, second_rows = rows_from_safe_summary(b.get('document_counts', []))
-            results[f'{first}_vs_{second}'] = paired_bootstrap(
-                cases, first_rows, second_rows, draws=draws, seed=seed)
+            results[key] = paired_bootstrap(cases, a, b, draws=draws, seed=seed)
         except ValueError as exc:
-            results[f'{first}_vs_{second}'] = {'withheld': str(exc)}
-    if 'fast' in document:
-        fast = document['fast']
-        prohibited = int(fast.get('prohibited', 0))
-        routed = int(fast.get('prohibited_routed_external', 0))
-        checked = int(fast.get('content_checked_documents', 0))
-        if prohibited:
-            results['fast_prohibited_external_exact_95'] = {
-                'events': routed, 'trials': prohibited,
-                'interval': clopper_pearson(routed, prohibited)}
-        if checked:
-            risky = int(fast.get('external_issue_document_count', 0))
-            results['fast_external_issue_all_checked_exact_95'] = {
-                'events': risky, 'trials': checked,
-                'interval': clopper_pearson(risky, checked)}
+            results[key] = {'withheld': str(exc)}
     return results
 
 

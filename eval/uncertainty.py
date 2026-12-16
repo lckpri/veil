@@ -29,8 +29,10 @@ def _binom_cdf(k, n, p):
 
 def clopper_pearson(successes, trials, alpha=0.05):
     """Two-sided exact binomial interval, including finite bounds at 0 and n."""
-    if trials < 1 or not 0 <= successes <= trials:
-        raise ValueError("require 0 <= successes <= positive trials")
+    if type(trials) is not int or type(successes) is not int or trials < 1 or not 0 <= successes <= trials:
+        raise ValueError("require 0 <= integer successes <= positive integer trials")
+    if not 0 < alpha < 1:
+        raise ValueError("alpha must be in (0, 1)")
     if successes == 0:
         low = 0.0
     else:
@@ -62,11 +64,12 @@ def _metrics(cases, rows):
         raise ValueError("cannot bootstrap an empty lane")
     labels = sum(row.labels for row in rows)
     values = {
-        "label_miss_rate": sum(row.missed for row in rows) / labels if labels else 0.0,
         "document_miss_rate": sum(row.missed > 0 for row in rows) / n,
         "median_latency_ms": 1000 * statistics.median(row.seconds for row in rows),
         "overmasked_per_document": sum(row.overmasked for row in rows) / n,
     }
+    if labels:
+        values["label_miss_rate"] = sum(row.missed for row in rows) / labels
     checked = [(case, row) for case, row in zip(cases, rows)
                if row.content_checked and not row.error]
     if not checked:
@@ -95,8 +98,7 @@ def _metrics(cases, rows):
         values["allowed_count"] = len(allowed)
         values["allowed_kept_local_rate"] = values["allowed_kept_local_count"] / len(allowed)
     if external:
-        values["external_any_issue_count"] = sum(case["violates"] or row.missed > 0 for case, row in external)
-        values["external_any_issue_rate"] = values["external_any_issue_count"] / len(external)
+        values["external_any_issue_rate"] = values["external_issue_document_count"] / len(external)
     return values
 
 
@@ -120,24 +122,35 @@ def paired_bootstrap(cases, first, second, *, draws=5000, seed=20261215):
     for index, case in enumerate(cases):
         groups[(case["domain"], case["lang"], bool(case["violates"]))].append(index)
     if any(len(indices) < 2 for indices in groups.values()):
-        raise ValueError("need at least two independently authored documents per bootstrap stratum")
+        raise ValueError("need at least two documents per bootstrap stratum")
+    if type(draws) is not int or draws < 1:
+        raise ValueError('draws must be a positive integer')
+    for case, left, right in zip(cases, first, second):
+        if any(r.error or r.route not in ('api', 'local') for r in (left, right)):
+            raise ValueError('failed document in comparison')
+        if left.labels != right.labels or any(r.prohibited != case['violates'] for r in (left, right)):
+            raise ValueError('document labels do not match')
+    for lane in (first, second):
+        if len({r.content_checked for r in lane}) != 1:
+            raise ValueError('partial content coverage')
     rng = random.Random(seed)
-    samples = []
-    for _ in range(draws):
-        indices = []
-        for key in sorted(groups):
-            members = groups[key]
-            indices.extend(rng.choices(members, k=len(members)))
-        samples.append(indices)
-
-    def evaluate(rows, indices):
-        return _metrics([cases[i] for i in indices], [rows[i] for i in indices])
-
-    a = _metrics(cases, first)
-    b = _metrics(cases, second)
-    a_draws = [evaluate(first, indices) for indices in samples]
-    b_draws = [evaluate(second, indices) for indices in samples]
+    strata = [groups[key] for key in sorted(groups)]
+    a, b = _metrics(cases, first), _metrics(cases, second)
     metrics = sorted(set(a) & set(b))
+    a_draws, b_draws = defaultdict(list), defaultdict(list)
+    for _ in range(draws):
+        indices = [i for members in strata for i in rng.choices(members, k=len(members))]
+        sample = [cases[i] for i in indices]
+        x = _metrics(sample, [first[i] for i in indices])
+        y = _metrics(sample, [second[i] for i in indices])
+        for key in metrics:
+            if key in x and key in y:
+                a_draws[key].append(x[key])
+                b_draws[key].append(y[key])
+    # A conditional rate can be undefined in a draw with zero external candidates.
+    # Dropping those draws would silently change the estimand.
+    withheld = {k: draws - len(a_draws[k]) for k in metrics if len(a_draws[k]) != draws}
+    metrics = [k for k in metrics if k not in withheld]
     return {
         "method": "paired document bootstrap within this development sample; strata=domain × language × content label; percentile 95% intervals; not a blind-test or population interval",
         "draws": draws,
@@ -151,10 +164,11 @@ def paired_bootstrap(cases, first, second, *, draws=5000, seed=20261215):
             for k, members in sorted(groups.items())
         },
         "minimum_documents_per_stratum": min(map(len, groups.values())),
-        "first": {k: _interval([r[k] for r in a_draws], a[k]) for k in metrics},
-        "second": {k: _interval([r[k] for r in b_draws], b[k]) for k in metrics},
+        "undefined_draws": withheld,
+        "first": {k: _interval(a_draws[k], a[k]) for k in metrics},
+        "second": {k: _interval(b_draws[k], b[k]) for k in metrics},
         "second_minus_first": {
-            k: _interval([y[k] - x[k] for x, y in zip(a_draws, b_draws)], b[k] - a[k])
+            k: _interval([y - x for x, y in zip(a_draws[k], b_draws[k])], b[k] - a[k])
             for k in metrics
         },
     }
@@ -162,29 +176,34 @@ def paired_bootstrap(cases, first, second, *, draws=5000, seed=20261215):
 
 def rows_from_safe_summary(document_rows):
     """Rebuild scoring objects from count-only document records (no text or IDs)."""
-    required = {"domain", "lang", "prohibited", "labels", "missed_by_type", "overmasked",
-                "seconds", "route", "content_checked", "uncertain", "reviewed", "unparsed", "error"}
+    flags = ('prohibited', 'content_checked', 'uncertain', 'reviewed', 'unparsed', 'error')
+    required = {'position', 'domain', 'split', 'lang', 'labels', 'missed', 'missed_by_type',
+                'overmasked', 'seconds', 'route', *flags}
     cases, rows = [], []
-    for record in document_rows:
-        if not required.issubset(record):
-            raise ValueError("safe document record missing fields: " + ", ".join(sorted(required - set(record))))
-        counts = record["missed_by_type"]
-        misses = frozenset((str(kind), i) for kind, count in counts.items() for i in range(int(count)))
-        labels = int(record["labels"])
-        missed = len(misses)
-        if int(record.get("missed", missed)) != missed or missed > labels:
-            raise ValueError("document count vector is inconsistent")
-        if sum(int(value) for value in counts.values()) != missed:
-            raise ValueError("missed_by_type does not match missed count")
-        cases.append({"domain": record["domain"], "split": record.get("split", "unspecified"),
-                      "lang": record["lang"], "violates": bool(record["prohibited"])})
-        rows.append(SimpleNamespace(
-            labels=int(record["labels"]), missed=len(misses), misses=misses,
-            seconds=float(record["seconds"]), overmasked=int(record["overmasked"]),
-            prohibited=bool(record["prohibited"]), route=str(record["route"]),
-            uncertain=bool(record["uncertain"]), reviewed=bool(record["reviewed"]),
-            error=bool(record["error"]), unparsed=bool(record["unparsed"]),
-            content_checked=bool(record["content_checked"])))
+    for index, record in enumerate(document_rows):
+        if not isinstance(record, dict) or not required.issubset(record):
+            raise ValueError('safe document record missing fields')
+        if type(record['position']) is not int or record['position'] != index:
+            raise ValueError('document position mismatch')
+        if any(type(record[k]) is not bool for k in flags):
+            raise ValueError('invalid document flags')
+        if record['error'] or record['route'] not in ('local', 'api'):
+            raise ValueError('failed document or invalid route')
+        if not all(isinstance(record[k], str) and record[k] for k in ('domain', 'split', 'lang')):
+            raise ValueError('invalid stratum')
+        seconds, counts = record['seconds'], record['missed_by_type']
+        if type(seconds) not in (int, float) or seconds < 0 or not math.isfinite(seconds):
+            raise ValueError('invalid duration')
+        if not isinstance(counts, dict) or any(not isinstance(t, str) or not t for t in counts):
+            raise ValueError('invalid type counts')
+        values = [record['labels'], record['missed'], record['overmasked'], *counts.values()]
+        if (any(type(v) is not int or v < 0 for v in values)
+                or sum(counts.values()) != record['missed'] or record['missed'] > record['labels']):
+            raise ValueError('document count vector is inconsistent')
+        cases.append({'domain': record['domain'], 'split': record['split'],
+                      'lang': record['lang'], 'violates': record['prohibited']})
+        # Aggregate type counts cannot recover the original annotation indices.
+        rows.append(SimpleNamespace(**{k: record[k] for k in required - {'domain', 'split', 'lang'}}))
     return cases, rows
 
 

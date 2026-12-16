@@ -36,9 +36,10 @@ class BootstrapTests(unittest.TestCase):
                 for prohibited in (False, True):
                     for split in ("dev", "hard_dev"):
                         records.append({
+                            "position": len(records),
                             "domain": domain, "split": split, "lang": lang,
                             "prohibited": prohibited, "labels": 2,
-                            "missed_types": {"PERSON": 1}, "missed_by_type": {"PERSON": 1}, "missed": 1,
+                            "missed_by_type": {"PERSON": 1}, "missed": 1,
                             "overmasked": 0, "seconds": .25, "route": "local",
                             "content_checked": True, "uncertain": False,
                             "reviewed": False, "unparsed": False, "error": False,
@@ -58,7 +59,7 @@ class BootstrapTests(unittest.TestCase):
                               prohibited=True, route="local", uncertain=False,
                               reviewed=False, error=False, unparsed=False,
                               content_checked=True)
-        with self.assertRaisesRegex(ValueError, "at least two independently authored"):
+        with self.assertRaisesRegex(ValueError, "at least two documents"):
             paired_bootstrap(case, [row], [row], draws=100)
 
     def test_exact_interval_keeps_nonzero_risk_at_zero_observed_events(self):
@@ -76,6 +77,41 @@ class BootstrapTests(unittest.TestCase):
                               content_checked=True)
         with self.assertRaises(ValueError):
             paired_bootstrap(case, [row], [], draws=100)
+
+    def test_zero_candidate_draws_are_reported_as_undefined(self):
+        cases, rows = [], []
+        for domain in ("finance", "legal"):
+            for lang in ("cn", "en"):
+                for prohibited in (False, True):
+                    for route in ("api", "local"):
+                        cases.append({"domain": domain, "lang": lang, "violates": prohibited})
+                        rows.append(SimpleNamespace(
+                            labels=1, missed=0, seconds=.1, overmasked=0,
+                            prohibited=prohibited,
+                            route=("api" if domain == "finance" and lang == "cn" and not prohibited and route == "api" else "local"),
+                            uncertain=False, reviewed=False, error=False, unparsed=False,
+                            content_checked=True))
+        result = paired_bootstrap(cases, rows, rows, draws=5000, seed=4)
+        self.assertGreater(result["undefined_draws"]["external_any_issue_rate"], 0)
+        self.assertNotIn("external_any_issue_rate", result["first"])
+
+    def test_safe_vectors_reject_coercion_and_invalid_counts(self):
+        record = {
+            "position": 0, "domain": "finance", "split": "dev", "lang": "en",
+            "prohibited": "false", "labels": 2, "missed": 0, "missed_by_type": {},
+            "overmasked": 0, "seconds": .1, "route": "api", "content_checked": False,
+            "uncertain": False, "reviewed": False, "unparsed": False, "error": False,
+        }
+        with self.assertRaisesRegex(ValueError, "invalid document flags"):
+            rows_from_safe_summary([record])
+        record["prohibited"] = False
+        record["labels"] = 2.5
+        with self.assertRaisesRegex(ValueError, "count vector"):
+            rows_from_safe_summary([record])
+        record["labels"] = 2
+        record["seconds"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "duration"):
+            rows_from_safe_summary([record])
 
 
 if __name__ == "__main__":

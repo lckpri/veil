@@ -56,6 +56,10 @@ def test_entire_pipeline_with_model_double(monkeypatch):
     assert report['cascade']['missed'] == report['rules_dict']['missed']
     assert report['cascade']['labels_scored'] == report['labels']
     assert report['cascade']['external_missed_labels'] == 0
+    assert bench.validated_lane(report, 'fast')[0] == [
+        {'domain': c['domain'], 'split': c['split'], 'lang': c['lang'], 'violates': c['violates']}
+        for c in cases
+    ]
     encoded = json.dumps(report, ensure_ascii=False)
     assert all(c['text'] not in encoded and c['id'] not in encoded for c in cases)
 
