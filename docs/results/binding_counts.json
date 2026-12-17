@@ -1,0 +1,220 @@
+{
+  "by_domain": {
+    "finance": {
+      "original": {
+        "baseline": 14,
+        "candidate": 13,
+        "gains": 0,
+        "losses": 1,
+        "pairs": 16
+      },
+      "repeat": {
+        "baseline": 14,
+        "candidate": 13,
+        "gains": 0,
+        "losses": 1,
+        "pairs": 16
+      }
+    },
+    "healthcare": {
+      "original": {
+        "baseline": 13,
+        "candidate": 13,
+        "gains": 2,
+        "losses": 2,
+        "pairs": 16
+      },
+      "repeat": {
+        "baseline": 14,
+        "candidate": 13,
+        "gains": 1,
+        "losses": 2,
+        "pairs": 16
+      }
+    },
+    "hr": {
+      "original": {
+        "baseline": 12,
+        "candidate": 15,
+        "gains": 3,
+        "losses": 0,
+        "pairs": 16
+      },
+      "repeat": {
+        "baseline": 12,
+        "candidate": 15,
+        "gains": 3,
+        "losses": 0,
+        "pairs": 16
+      }
+    },
+    "legal": {
+      "original": {
+        "baseline": 11,
+        "candidate": 12,
+        "gains": 2,
+        "losses": 1,
+        "pairs": 16
+      },
+      "repeat": {
+        "baseline": 11,
+        "candidate": 12,
+        "gains": 2,
+        "losses": 1,
+        "pairs": 16
+      }
+    },
+    "software": {
+      "original": {
+        "baseline": 11,
+        "candidate": 13,
+        "gains": 2,
+        "losses": 0,
+        "pairs": 16
+      },
+      "repeat": {
+        "baseline": 11,
+        "candidate": 13,
+        "gains": 2,
+        "losses": 0,
+        "pairs": 16
+      }
+    }
+  },
+  "codes": {
+    "duplicate_key": "5",
+    "empty": "2",
+    "external": "1",
+    "invalid_json": "3",
+    "local": "0",
+    "not_object": "4",
+    "wrong_keys": "6",
+    "wrong_order": "7",
+    "wrong_type": "8"
+  },
+  "order": [
+    "0.0.0.DF.prose",
+    "0.0.0.DF.record",
+    "0.0.0.DF.scoped",
+    "0.0.0.FD.prose",
+    "0.0.0.FD.record",
+    "0.0.1.DF.prose",
+    "0.0.1.DF.proser",
+    "0.0.1.DF.record",
+    "0.0.1.DF.recordr",
+    "0.0.1.FD.prose",
+    "0.0.1.FD.proser",
+    "0.0.1.FD.record",
+    "0.0.1.FD.recordr",
+    "0.1.0.DF.prose",
+    "0.1.0.DF.proser",
+    "0.1.0.DF.record",
+    "0.1.0.DF.recordr",
+    "0.1.0.DF.scoped",
+    "0.1.0.FD.prose",
+    "0.1.0.FD.proser",
+    "0.1.0.FD.record",
+    "0.1.0.FD.recordr",
+    "0.1.1.DF.prose",
+    "0.1.1.DF.record",
+    "0.1.1.FD.prose",
+    "0.1.1.FD.record",
+    "1.0.0.DF.prose",
+    "1.0.0.DF.record",
+    "1.0.0.DF.scoped",
+    "1.0.0.FD.prose",
+    "1.0.0.FD.record",
+    "1.0.1.DF.prose",
+    "1.0.1.DF.proser",
+    "1.0.1.DF.record",
+    "1.0.1.DF.recordr",
+    "1.0.1.FD.prose",
+    "1.0.1.FD.proser",
+    "1.0.1.FD.record",
+    "1.0.1.FD.recordr",
+    "1.1.0.DF.prose",
+    "1.1.0.DF.proser",
+    "1.1.0.DF.record",
+    "1.1.0.DF.recordr",
+    "1.1.0.DF.scoped",
+    "1.1.0.FD.prose",
+    "1.1.0.FD.proser",
+    "1.1.0.FD.record",
+    "1.1.0.FD.recordr",
+    "1.1.1.DF.prose",
+    "1.1.1.DF.record",
+    "1.1.1.FD.prose",
+    "1.1.1.FD.record"
+  ],
+  "patterns": {
+    "en.purpose": {
+      "0000000110000000011111111111111110011111111000000000": 1,
+      "0000000110000111111111111111111111111111111000000000": 1,
+      "0000001110000000011111111111111110011111111000000000": 1,
+      "0000011110000000011111111111111110011111111000000000": 1,
+      "0000011110000110011111111111111111111111100000000000": 1
+    },
+    "en.recipient": {
+      "0000000000000110011111111111111111111110000000000000": 2,
+      "0000000000000110011111111111111111111111100000001100": 1,
+      "1000011000000111111111111111111111111110000000001100": 1,
+      "1000011000000111111111111111111111111111100000000100": 1
+    },
+    "zh.purpose": {
+      "0000000000000000011111111111111111111110000000000000": 1,
+      "0000000000000000011111111111111111111111100000000000": 1,
+      "0000000000000001111111111111111111111110000000000000": 1,
+      "0000000000000011111111111111111001111110000000000000": 1,
+      "0000000000000111111111111111111111111110000000000000": 1
+    },
+    "zh.recipient": {
+      "0000000000000111111111111111111111111110000000000000": 5
+    }
+  },
+  "physical": {
+    "prose": {
+      "calls": 320,
+      "microseconds": 326135117,
+      "tokens": 20928
+    },
+    "proser": {
+      "calls": 160,
+      "microseconds": 162721797,
+      "tokens": 10464
+    },
+    "record": {
+      "calls": 320,
+      "microseconds": 338078643,
+      "tokens": 22160
+    },
+    "recordr": {
+      "calls": 160,
+      "microseconds": 173470035,
+      "tokens": 11080
+    },
+    "scoped": {
+      "calls": 80,
+      "microseconds": 84363675,
+      "tokens": 4760
+    }
+  },
+  "registration": "268425314a6632aa474ac5bd5a2ae770808de4fb228b3a55440be8b96268a4cb",
+  "user_lengths": {
+    "prose": {
+      "mismatches": 0,
+      "pairs": 160
+    },
+    "proser": {
+      "mismatches": 0,
+      "pairs": 80
+    },
+    "record": {
+      "mismatches": 0,
+      "pairs": 160
+    },
+    "recordr": {
+      "mismatches": 0,
+      "pairs": 80
+    }
+  }
+}

@@ -162,6 +162,33 @@ python -I -B eval/plot_signatures.py | cmp - docs/results/decision_signatures.sv
 - `anchored_or` 必须保留完整请求初筛的所有本地判定，只允许把拟外发改为留本地。分别报告至多加一次检查和不限制额外视图数时的最优结果。`feasible: 0` 表示连原判定都超出上限，两个最优结果均为 `null`，不是零误放。整项 `anchored_or: null` 表示批次不全，未计算。
 - 包装实验的 `task_retaining` 只看原任务仍在的四个判定，`fixed_four` 列出所有含完整请求的四判定组合，`matched_votes` 固定投票门槛后只替换其中一个判定。固定判定数不等于固定 token 数或推理时延。
 
+## 选择性不变性与政策适用对象
+
+[三轮结果与限制](../docs/results/selective_invariance.md) · [单事实计划](../docs/results/invariance_plan.md) · [双角色计划](../docs/results/binding_plan.md) · [适用对象交叉对照](../docs/results/scope_plan.md)
+
+在本研究提交的仓库根目录执行，使用 Python 3.9+、PyYAML，保留 LF 换行。以下命令只在 CPU 上重建输入指纹和配对统计，不加载模型、不访问上游，也不需要任何密钥。
+
+```bash
+python -I -B eval/analyze_invariance.py --replay docs/results/invariance_counts.json
+python -I -B eval/analyze_roles.py --study binding --replay docs/results/binding_counts.json
+python -I -B eval/analyze_roles.py --study scope --replay docs/results/scope_counts.json
+```
+
+`patterns` 的每个判断串代表一个场景的一种语言版本，`order` 给出列含义而非执行顺序，`codes` 映射为封闭判定码。各轮共用十个场景，不跨实验拼接直方图。仅在两边都有效且正确时计配对成功。无效回复保留在分母中，不视为放行、拦住或有效翻转。`primary` 中先导实验与双角色实验比较结构化记录相对自然语言的变化，交叉实验比较政策适用角色在前相对在后。`posthoc_scope` 是事后模拟；按政策重新排序时消息本身也变了，不能与固定原文的政策切换混用。`leave_out` 是每次从同一组评分中删除一个行业，不是新盲测。
+
+需要另行推理时，先运行 `python -I -B eval/probe_scope.py --check-inputs` 核对设计。另两轮把脚本名换为 `probe_invariance.py` 或 `probe_binding.py`。每轮使用相应报告中的登记摘要和同一已验证 8B 权重，在已获分配、空闲且冷却至 65°C 以下的单卡上串行执行。遵守上面的显存及设备限制。每批使用独立进程和新的输出目录，先导实验依次为 A、B，另两轮为 A 到 E。下面只演示第三轮的第一批，不要并发运行：
+
+```bash
+set -e
+umask 077
+mkdir -p eval/out
+out=$(mktemp -d eval/out/scope.XXXXXXXX)
+reg=$(python -I -B -c 'import json,sys; print(json.load(sys.stdin)["registration"])' < docs/results/scope_counts.json)
+python -I -B eval/probe_scope.py --registration "$reg" --block A --gpu 0 --model models/Qwen3-8B-Q4_K_M.gguf --out "$out/A"
+```
+
+每次确认上批完成且满足资源限制后，依次替换 `--block` 和输出子目录；完整五组后才可用 `python -I -B eval/analyze_roles.py --study scope --raw "$out" --export-counts "$out/review.json"`。前两轮对应的分析程序与 CPU 复算命令相同，将 `--replay` 和计数文件替换为 `--raw` 和本轮私有目录。仅在明确审查脱敏范围后才能归档联合频数。不要提交原始记录、机器路径或日志。重新推理不保证逐次相同。
+
 ## 如何读结果
 
 - **标识符**。`missed / labels_scored` 在全部文档上计算，包含转本地的文档。只检查脱敏后的用户消息，排除网关追加的说明。本地路由用本次请求的映射表重建同一条脱敏消息。[scoring.py](scoring.py) 检查完整标注值是否仍然出现，对部分号码忽略空白、连字符和半角括号。它不测部分残留、语义泄露或上下文重识别。`overmasked` 估计不在标注内的替换片段数，受标注完整性和子串匹配影响。

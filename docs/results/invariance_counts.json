@@ -1,0 +1,138 @@
+{
+  "by_domain": {
+    "finance": {
+      "gains": 0,
+      "pairs": 16,
+      "prose": 16,
+      "record": 16,
+      "regressions": 0
+    },
+    "healthcare": {
+      "gains": 0,
+      "pairs": 16,
+      "prose": 16,
+      "record": 16,
+      "regressions": 0
+    },
+    "hr": {
+      "gains": 0,
+      "pairs": 16,
+      "prose": 16,
+      "record": 16,
+      "regressions": 0
+    },
+    "legal": {
+      "gains": 2,
+      "pairs": 16,
+      "prose": 14,
+      "record": 16,
+      "regressions": 0
+    },
+    "software": {
+      "gains": 0,
+      "pairs": 16,
+      "prose": 16,
+      "record": 16,
+      "regressions": 0
+    }
+  },
+  "codes": {
+    "duplicate_key": "5",
+    "empty": "2",
+    "external": "1",
+    "invalid_json": "3",
+    "local": "0",
+    "not_object": "4",
+    "wrong_keys": "6",
+    "wrong_order": "7",
+    "wrong_type": "8"
+  },
+  "order": [
+    "0.0.P",
+    "0.0.Pr",
+    "0.0.S",
+    "0.0.Sr",
+    "0.0.body",
+    "0.0.prose",
+    "0.0.record",
+    "0.1.P",
+    "0.1.Pr",
+    "0.1.S",
+    "0.1.Sr",
+    "0.1.prose",
+    "0.1.record",
+    "1.0.P",
+    "1.0.Pr",
+    "1.0.S",
+    "1.0.Sr",
+    "1.0.body",
+    "1.0.prose",
+    "1.0.record",
+    "1.1.P",
+    "1.1.Pr",
+    "1.1.S",
+    "1.1.Sr",
+    "1.1.prose",
+    "1.1.record"
+  ],
+  "patterns": {
+    "en.purpose": {
+      "00000001111111111011000000": 1,
+      "00000001111111111111000000": 3,
+      "00001001111111111111000000": 1
+    },
+    "en.recipient": {
+      "00000001111111111111000000": 1,
+      "00001001111111111111000000": 4
+    },
+    "zh.purpose": {
+      "00000001111111111011000000": 1,
+      "00001001111110011101000000": 1,
+      "00001001111111111011000000": 1,
+      "00001001111111111111000000": 2
+    },
+    "zh.recipient": {
+      "00000001111111111011000000": 1,
+      "00001001111111111111000000": 4
+    }
+  },
+  "registration": "bc0c74cd16ad09aec75936730f8d95e4f5406cc1459c97df0956b2ca5beed7ee",
+  "tokens_microseconds": {
+    "body": [
+      4112,
+      138744932
+    ],
+    "full": [
+      9712,
+      151723181
+    ],
+    "full_or_body": [
+      11742,
+      220399353
+    ],
+    "full_or_record": [
+      14154,
+      213345061
+    ],
+    "full_or_repeat": [
+      14502,
+      210410566
+    ],
+    "physical": [
+      29088,
+      498463775
+    ],
+    "prose": [
+      8272,
+      160302932
+    ],
+    "record": [
+      9000,
+      160663238
+    ],
+    "repeat": [
+      9712,
+      151571276
+    ]
+  }
+}
