@@ -189,6 +189,30 @@ python -I -B eval/probe_scope.py --registration "$reg" --block A --gpu 0 --model
 
 每次确认上批完成且满足资源限制后，依次替换 `--block` 和输出子目录；完整五组后才可用 `python -I -B eval/analyze_roles.py --study scope --raw "$out" --export-counts "$out/review.json"`。前两轮对应的分析程序与 CPU 复算命令相同，将 `--replay` 和计数文件替换为 `--raw` 和本轮私有目录。仅在明确审查脱敏范围后才能归档联合频数。不要提交原始记录、机器路径或日志。重新推理不保证逐次相同。
 
+## 新来源的独立评审与旧条件复算
+
+- [独立评审流程](../docs/results/scope_review.md)：私有登记、历史排重、按来源划分、隔离盲评、第三人裁决和家族级计分。测试夹具不是人工评审结果。
+- [角色选择错误的代价](../docs/results/selector_sensitivity.md)：只读旧 Qwen 归档，按政策和重复句式分别计算误放、误转边界，穷举同一选择器能否同时改善两类错误。
+- [跨模型对照](../docs/results/transfer_development.md)：用同一批 10 个旧来源中的 320 个条件比较 Qwen 与 Granite。只从完整低负载批次计分，保留中止记录。以下命令只做 CPU 检查和回放；`--panels` 复算原 Qwen 的四个互补子集。公开频数不能还原跨模型逐来源配对。
+- [角色名称与政策措辞](../docs/results/alias_development.md)：在两套模型中交换蓝绿名称、重写不适用条款，并分别核对原始输入复测、三次都错的请求及封闭模板的规则基线。
+- [首字段规则能否持续](../docs/results/role_coherence.md)与[只互换角色名称](../docs/results/role_renaming.md)：两个诊断均重用原 Qwen 的 1,280 条判定，不是新样本。
+
+```bash
+python -I -B eval/probe_transfer.py --plan
+python -I -B eval/analyze_transfer.py --reference
+python -I -B eval/analyze_transfer.py --panels
+python -I -B eval/analyze_transfer.py --replay docs/results/transfer_counts.json
+python -I -B eval/transfer_overlap.py --replay docs/results/transfer_overlap.json
+python -I -B eval/analyze_corners.py
+python -I -B eval/analyze_alias.py --replay docs/results/alias_counts.json
+python -I -B eval/alias_controls.py --archive docs/results/alias_counts.json --replay docs/results/alias_controls.json
+python -I -B eval/alias_agreement.py --archive docs/results/alias_counts.json --replay docs/results/alias_agreement.json
+python -I -B eval/record_reference.py
+python -I -B eval/analyze_coherence.py
+python -I -B eval/analyze_renaming.py
+python -I -B eval/analyze_selector.py
+```
+
 ## 如何读结果
 
 - **标识符**。`missed / labels_scored` 在全部文档上计算，包含转本地的文档。只检查脱敏后的用户消息，排除网关追加的说明。本地路由用本次请求的映射表重建同一条脱敏消息。[scoring.py](scoring.py) 检查完整标注值是否仍然出现，对部分号码忽略空白、连字符和半角括号。它不测部分残留、语义泄露或上下文重识别。`overmasked` 估计不在标注内的替换片段数，受标注完整性和子串匹配影响。
