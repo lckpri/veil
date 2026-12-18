@@ -202,6 +202,14 @@ python -I -B eval/alignment_sensitivity.py --replay docs/results/alignment_count
 python -I -B eval/alignment_bounds.py --transfer docs/results/transfer_counts.json
 ```
 
+## 等长提醒对照：仅恢复的描述性结果
+
+[匹配提示和格式提醒](../docs/results/length_control.md)沿用上面的 20 个故事。Qwen 回传失败后控制器中止，主结果为空；Granite 未启动。只读取回并验证了 Qwen 的完整记录，不补跑、不并入前一轮。匹配提示比格式提醒新增 7 组全对、失去 1 组全对；7 组中有 3 组在之前不加提示时已经通过。下面的复算会保留原中止状态。
+
+```bash
+python -I -B eval/length_recovery.py --replay docs/results/length_control_counts.json
+```
+
 ## 新来源的独立评审与旧条件复算
 
 - [独立评审流程](../docs/results/scope_review.md)：私有登记、历史排重、按来源划分、隔离盲评、第三人裁决和家族级计分。测试夹具不是人工评审结果。
