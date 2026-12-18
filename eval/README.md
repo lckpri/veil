@@ -189,6 +189,19 @@ python -I -B eval/probe_scope.py --registration "$reg" --block A --gpu 0 --model
 
 每次确认上批完成且满足资源限制后，依次替换 `--block` 和输出子目录；完整五组后才可用 `python -I -B eval/analyze_roles.py --study scope --raw "$out" --export-counts "$out/review.json"`。前两轮对应的分析程序与 CPU 复算命令相同，将 `--replay` 和计数文件替换为 `--raw` 和本轮私有目录。仅在明确审查脱敏范围后才能归档联合频数。不要提交原始记录、机器路径或日志。重新推理不保证逐次相同。
 
+## 20 个新故事：匹配提示是否有用？
+
+- [开发实验与双语分解](../docs/results/alignment_development.md)：同一批机器编写的故事，每种语言分别交叉政策适用范围和字段顺序。Qwen 四格全对从 7/40 增至 10/40，但英文误放从 7/40 增至 11/40；Granite 仍为 0/40。没有人工盲标或真实外发。
+- [只保留两两统计会丢掉什么](../docs/results/alignment_bounds.md)：构造可达到的联合正确数上下界。下列命令仅从匿名频数复算，无需模型、原始故事或网络。`alignment_checks` 分开统计保留的正确、错误与转交复核，不能把拒判当作答对。
+
+```bash
+python -I -B eval/analyze_alignment.py --replay docs/results/alignment_counts.json
+python -I -B eval/alignment_checks.py --replay docs/results/alignment_counts.json
+python -I -B eval/alignment_bounds.py --alignment docs/results/alignment_counts.json
+python -I -B eval/alignment_sensitivity.py --replay docs/results/alignment_counts.json
+python -I -B eval/alignment_bounds.py --transfer docs/results/transfer_counts.json
+```
+
 ## 新来源的独立评审与旧条件复算
 
 - [独立评审流程](../docs/results/scope_review.md)：私有登记、历史排重、按来源划分、隔离盲评、第三人裁决和家族级计分。测试夹具不是人工评审结果。
